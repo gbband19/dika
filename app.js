@@ -171,6 +171,16 @@ const newsCard = n => `<div class="card"><div class="row"><b class="grow">${esc(
 const active = c => c.role >= 1 && c.role <= 6;
 function attPct(id) { let tot = 0, yes = 0; for (const k in S.dolasci) { const p = S.dolasci[k].p || {}; if (id in p) { tot++; if (p[id]) yes++; } } return tot ? Math.round(yes / tot * 100) : null; }
 
+/* ---------- Ikonice sekcija (crtež linijom, kao logo) ---------- */
+const SVG = b => `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
+const SKI = [
+  // Folklor (odrasli): par u plesu, drže se za ruke
+  SVG('<circle cx="14" cy="8.5" r="4"/><path d="M14 12.5V27M14 27l-4 13M14 27l7 9M14 17l-6-7M14 18l10 3"/><circle cx="34" cy="8.5" r="4"/><path d="M34 12.5V22M34 22l-8 14h16zM31 36l-1 6M37 36l1 6M34 17l-10 4M34 17l6-6"/>'),
+  // Dječji folklor: dječak i djevojčica
+  SVG('<circle cx="14" cy="15" r="4.5"/><path d="M14 19.5V30M14 30l-3 12M14 30l3 12M14 23l-5 6M14 23l10 3"/><circle cx="34" cy="15" r="4.5"/><circle cx="28.6" cy="12.5" r="1.8"/><circle cx="39.4" cy="12.5" r="1.8"/><path d="M34 19.5V25M34 25l-6 10h12zM32 35l-1 7M36 35l1 7M34 23l-10 3M34 23l5 6"/>'),
+  // Tamburaši: tambura
+  SVG('<g transform="rotate(-28 24 24)"><path d="M24 45c-9 0-11.5-9-7.5-15 2.5-3.8 5.2-5 7.5-5s5 1.2 7.5 5c4 6 1.5 15-7.5 15z"/><circle cx="24" cy="34" r="3"/><path d="M22 25V8h4v17M21 8l1-5h4l1 5M19.5 5h2M26.5 5h2M20.5 41h7"/><path d="M23.3 9v32M24.7 9v32" stroke-width="0.8"/></g>')
+];
 let memTab = -1;
 function render() {
   if (!S.me) return;
@@ -189,7 +199,7 @@ function render() {
   $('homeSk').innerHTML = t.sk.map((s, i) => {
     const n = S.clanovi.filter(c => c.sk === i && active(c)).length;
     const p = S.probe.filter(x => x.sk === i).sort((a, b) => a.dan - b.dan).map(x => t.days[x.dan].slice(0, 3) + ' ' + x.od).join(', ');
-    return `<div class="card"><h3>${esc(s)}</h3>${can(6) ? `<div class="mute">${n} ${t.nMem}</div><div style="font-size:14px;margin-top:4px">${p ? t.rehe + esc(p) : t.noRehe}</div>` : ''}</div>`;
+    return `<div class="card"><div class="skhead"><span class="skico" aria-hidden="true">${SKI[i] || ''}</span><h3>${esc(s)}</h3></div>${can(6) ? `<div class="mute">${n} ${t.nMem}</div><div style="font-size:14px;margin-top:4px">${p ? t.rehe + esc(p) : t.noRehe}</div>` : ''}</div>`;
   }).join('');
   $('gigs').innerHTML = (up.length ? `<div class="day">${t.upc}</div>` + up.map(gigCard).join('') : empty(t.noUpc)) + (past.length ? `<div class="day">${t.past}</div>` + past.map(gigCard).join('') : '');
   const bd = [...S.probe].sort((a, b) => a.dan - b.dan || String(a.od).localeCompare(String(b.od)));
