@@ -98,6 +98,15 @@ nav button{border:0;background:none;min-height:62px;display:flex;flex-direction:
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--ink)}
 nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#d8172b;color:#fff;font-size:11px;font-weight:800;line-height:18px}
+.kor{margin-top:8px;font-size:15px;white-space:pre-line}
+.potbox{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.potbtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.potbtns button{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-weight:800;cursor:pointer}
+.potbtns button.on.yes{background:#1b7a3a;border-color:#1b7a3a;color:#fff}.potbtns button.on.no{background:#d8172b;border-color:#d8172b;color:#fff}
+.attrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.attrow label{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;border:0}
+.attrow .late{flex:none;width:84px;min-height:40px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;font-size:16px}
+.atthead{display:flex;font-size:12px;color:var(--mute);font-weight:700;padding:2px 0}.atthead span:last-child{width:84px;text-align:center}
+.ptag{font-weight:800;font-size:14px}.ptag.yes{color:light-dark(#1b7a3a,#6fd08f)}.ptag.no{color:#d8172b}
 .card.unread{border-left:4px solid #d8172b}.readok{margin-top:10px;font-size:14px;font-weight:700;color:light-dark(#1b7a3a,#6fd08f)}
 .sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
 .sheet.on{display:flex}
@@ -198,6 +207,7 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
   <div id="s-app" hidden>
     <section class="view on" id="v-home">
       <div class="hero" id="stats"></div>
+      <div id="myProbeBox" hidden><div class="sec"><h2 data-t="myProbe"></h2></div><div id="myProbe"></div></div>
       <div class="sec"><h2 data-t="next"></h2></div>
       <div id="nextGig"></div>
       <div class="sec"><h2 data-t="latest"></h2></div>

@@ -48,7 +48,7 @@ function errText(e) {
 const fail = e => { console.error(e); toast(errText(e)); };
 
 /* ---------- Stanje ---------- */
-const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [] };
+const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {} };
 let meUnsub = null, dataUnsubs = [];
 // Administrator = vlasnik aplikacije (samo jedna osoba); ima sve ovlasti bez obzira na razinu u KUD-u
 const lvl = () => owner ? 1 : (S.me?.role ?? 0);
@@ -123,7 +123,7 @@ onAuthStateChanged(auth, u => {
 });
 
 /* ---------- Pretplate na podatke prema razini ---------- */
-function stopData() { dataUnsubs.forEach(f => f()); dataUnsubs = []; Object.assign(S, { info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [] }); }
+function stopData() { dataUnsubs.forEach(f => f()); dataUnsubs = []; Object.assign(S, { info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {} }); }
 const listOf = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
 function sub(ref, set) { dataUnsubs.push(onSnapshot(ref, s => { set(s); render(); }, fail)); }
 function startData() {
@@ -134,6 +134,7 @@ function startData() {
   if (can(6)) {
     sub(collection(db, 'probe'), s => S.probe = listOf(s));
     sub(collection(db, 'radionice'), s => S.radionice = listOf(s));
+    sub(collection(db, 'potvrde'), s => { S.potvrde = {}; s.docs.forEach(d => S.potvrde[d.id] = d.data()); });
     sub(collection(db, 'clanovi'), s => S.clanovi = listOf(s));
     sub(collection(db, 'dolasci'), s => { S.dolasci = {}; s.docs.forEach(d => S.dolasci[d.id] = d.data()); });
   }
@@ -182,6 +183,25 @@ const wsCard = r => {
   return `<div class="card row" style="align-items:flex-start">${dateBox(r.datum)}<div class="grow"><b>${esc(r.naziv)}</b><div class="mute">${esc(r.od || '')}${r.do ? '–' + esc(r.do) : ''}${r.mjesto ? ' · ' + esc(r.mjesto) : ''}</div>${r.voditelj ? `<div class="mute">${esc(t.f.voditelj)}: ${esc(r.voditelj)}</div>` : ''}${r.opis ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line">${esc(r.opis)}</div>` : ''}<div>${chips(r.sk)}</div>${can(5) ? `<button class="btn sm ghost" style="margin-top:8px" data-wsatt="${esc(r.id)}">${esc(t.attShort)}${Object.keys(p).length ? ` · ${came}/${exp}` : ''}</button>` : ''}</div>${delBtn('radionice:' + r.id, 5)}</div>`;
 };
 const active = c => c.role >= 1 && c.role <= 6;
+/* ---------- Probe: sljedeći datum, potvrde dolaska, kašnjenje ---------- */
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const dayIdx = ds => (parse(ds).getDay() + 6) % 7;
+function nextDate(dan) { const d = new Date(); for (let i = 0; i < 7; i++) { if ((d.getDay() + 6) % 7 === +dan) return ymd(d); d.setDate(d.getDate() + 1); } return ymd(d); }
+const shortDay = ds => { const d = parse(ds), w = t.days[dayIdx(ds)].slice(0, 3); return L === 'en' ? `${w} ${t.mj[d.getMonth()]} ${d.getDate()}` : `${w} ${d.getDate()}. ${d.getMonth() + 1}.`; };
+const skMembers = sk => S.clanovi.filter(c => c.sk === sk && c.role >= 1 && c.role <= 6);
+const odg = (pid, ds) => (S.potvrde[pid + '_' + ds] || {}).odgovori || {};
+function probeCard(x) {
+  const nd = nextDate(x.dan), o = odg(x.id, nd), ms = skMembers(x.sk).filter(c => c.racun !== false);
+  const da = ms.filter(c => o[c.id] === 'da').length, ne = ms.filter(c => o[c.id] === 'ne').length, mine = o[S.uid];
+  const inSk = S.me && S.me.sk === x.sk && can(6);
+  const edit = can(5);
+  return `<div class="card${edit ? ' clickable' : ''}"${edit ? ` data-pedit="${esc(x.id)}"` : ''}><div class="row"><div class="grow"><b>${esc(x.od)}–${esc(x.do)}</b> · ${esc(skN(x.sk))}<div class="mute">${esc(x.mj)}</div></div>${delBtn('probe:' + x.id, 5)}</div>`
+    + (x.kor ? `<div class="kor"><span class="mute">${esc(t.f.kor)}:</span> ${esc(x.kor)}</div>` : '')
+    + `<div class="potbox"><div class="mute">${esc(t.nextReh)}: <b style="color:var(--ink)">${esc(shortDay(nd))}</b></div>`
+    + (inSk ? `<div class="potbtns"><button class="${mine === 'da' ? 'on yes' : ''}" data-pot="${esc(x.id)}|${nd}|da">✓ ${esc(t.coming)}</button><button class="${mine === 'ne' ? 'on no' : ''}" data-pot="${esc(x.id)}|${nd}|ne">✗ ${esc(t.notComing)}</button></div>` : '')
+    + `<div class="row" style="margin-top:6px"><span class="mute grow">${esc(t.potCount(da, ne, ms.length - da - ne))}</span>${can(5) ? `<button class="link" data-potlist="${esc(x.id)}|${nd}">${esc(t.list)}</button>` : ''}</div></div></div>`;
+}
+function lateCount(id) { let n = 0; for (const k in S.dolasci) { const l = S.dolasci[k].kasni || {}; if (+l[id] > 0) n++; } return n; }
 function attPct(id) { let tot = 0, yes = 0; for (const k in S.dolasci) { const p = S.dolasci[k].p || {}; if (id in p) { tot++; if (p[id]) yes++; } } return tot ? Math.round(yes / tot * 100) : null; }
 
 /* ---------- Ikonice sekcija (crtež linijom, kao logo) ---------- */
@@ -211,6 +231,9 @@ function render() {
   $('stats').innerHTML = st.map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
   $('nextGig').innerHTML = up[0] ? gigCard(up[0]) : empty(t.noGig);
   $('homeNews').innerHTML = news.slice(0, 2).map(newsCard).join('') || empty(t.noNews);
+  const mySlots = S.me ? S.probe.filter(x => x.sk === S.me.sk).sort((a, b) => (nextDate(a.dan) + a.od).localeCompare(nextDate(b.dan) + b.od)) : [];
+  $('myProbeBox').hidden = !(can(6) && mySlots.length);
+  $('myProbe').innerHTML = mySlots.length ? probeCard(mySlots[0]) : '';
   $('homeSk').innerHTML = t.sk.map((s, i) => {
     const n = S.clanovi.filter(c => c.sk === i && active(c)).length;
     const p = S.probe.filter(x => x.sk === i).sort((a, b) => a.dan - b.dan).map(x => t.days[x.dan].slice(0, 3) + ' ' + x.od).join(', ');
@@ -218,7 +241,7 @@ function render() {
   }).join('');
   $('gigs').innerHTML = (up.length ? `<div class="day">${t.upc}</div>` + up.map(gigCard).join('') : empty(t.noUpc)) + (past.length ? `<div class="day">${t.past}</div>` + past.map(gigCard).join('') : '');
   const bd = [...S.probe].sort((a, b) => a.dan - b.dan || String(a.od).localeCompare(String(b.od)));
-  $('sched').innerHTML = bd.length ? t.days.map((d, i) => { const l = bd.filter(x => x.dan === i); return l.length ? `<div class="day">${d}</div>` + l.map(x => `<div class="card row"><div class="grow"><b>${esc(x.od)}–${esc(x.do)}</b> · ${esc(skN(x.sk))}<div class="mute">${esc(x.mj)}</div></div>${delBtn('probe:' + x.id, 5)}</div>`).join('') : ''; }).join('') : empty(t.noSlot);
+  $('sched').innerHTML = bd.length ? t.days.map((d, i) => { const l = bd.filter(x => x.dan === i); return l.length ? `<div class="day">${d}</div>` + l.map(probeCard).join('') : ''; }).join('') : empty(t.noSlot);
   $('news').innerHTML = news.map(newsCard).join('') || empty(t.noNews);
   const unread = news.filter(n => !isRead(n)).length, nb = document.querySelector('nav button[data-v=vise]');
   nb.querySelector('.badge')?.remove(); if (unread) nb.insertAdjacentHTML('beforeend', `<span class="badge">${unread}</span>`);
@@ -240,7 +263,7 @@ function renderMembers() {
     .sort((a, b) => (a.role === 7) - (b.role === 7) || String(a.ime).localeCompare(String(b.ime), 'hr'));
   $('members').innerHTML = l.map(c => {
     const p = c.role <= 6 ? attPct(c.id) : null, edit = can(4) && (!isAdm(c) || owner);
-    const contact = can(5) ? [c.tel, c.email].filter(Boolean).map(esc).join(' · ') : '';
+    const lc = can(5) ? lateCount(c.id) : 0, contact = can(5) ? [c.tel, c.email, lc ? t.lateCount(lc) : ''].filter(Boolean).map(esc).join(' · ') : '';
     return `<div class="card row${edit ? ' clickable' : ''}"${edit ? ` data-edit="${esc(c.id)}"` : ''} style="${c.role === 7 ? 'opacity:.6' : ''}"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b>${isAdm(c) ? `<span class="role" style="background:var(--ink);color:var(--on)">${esc(t.roleAdmin)}</span>` : ''}${c.role <= 5 || c.role === 7 ? `<span class="role">${esc(t.roles[c.role])}</span>` : ''}<div class="mute">${esc(skN(c.sk))}${c.uloga ? ' · ' + esc(c.uloga) : ''}${c.racun === false ? ' · ' + t.noAccount : ''}</div>${contact ? `<div class="mute">${contact}</div>` : ''}${p !== null ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>${p !== null ? `<span class="pct">${p} %</span>` : ''}</div>`;
   }).join('') || empty(t.noMem);
 }
@@ -251,8 +274,16 @@ function renderAtt() {
   const keep = {}; $('attList').querySelectorAll('input').forEach(i => keep[i.value] = i.checked);
   const dirty = $('attList').dataset.key === s + '_' + d && $('attList').dataset.dirty === '1';
   $('attList').dataset.key = s + '_' + d;
-  $('attList').innerHTML = l.map(c => { const on = dirty ? keep[c.id] : rec?.p?.[c.id]; return `<label><input type="checkbox" value="${esc(c.id)}" ${on ? 'checked' : ''}><span>${esc(c.ime)}</span></label>`; }).join('') || empty(t.noSkMem);
-  $('attInfo').textContent = rec ? t.saved(Object.values(rec.p || {}).filter(Boolean).length, Object.keys(rec.p || {}).length) : t.mark;
+  const keepL = {}; $('attList').querySelectorAll('.late').forEach(i => keepL[i.dataset.id] = i.value);
+  const conf = {}; S.probe.filter(x => x.sk === s && x.dan === dayIdx(d)).forEach(x => Object.assign(conf, odg(x.id, d)));
+  $('attList').innerHTML = (l.length ? `<div class="atthead"><span class="grow"></span><span>${esc(t.lateHead)}</span></div>` : '') + l.map(c => {
+    const on = dirty ? keep[c.id] : rec ? rec.p?.[c.id] : conf[c.id] === 'da';
+    const late = dirty ? keepL[c.id] : (rec?.kasni?.[c.id] || '');
+    const tag = conf[c.id] === 'da' ? `<span class="ptag yes">✓</span>` : conf[c.id] === 'ne' ? `<span class="ptag no">✗</span>` : '';
+    return `<div class="attrow"><label class="grow"><input type="checkbox" value="${esc(c.id)}" ${on ? 'checked' : ''}><span>${esc(c.ime)}</span>${tag}</label><input class="late" type="number" min="0" step="1" inputmode="numeric" data-id="${esc(c.id)}" value="${esc(late)}" placeholder="${esc(t.lateMin)}" aria-label="${esc(t.lateMin)}"></div>`;
+  }).join('') || empty(t.noSkMem);
+  const lateN = rec ? Object.values(rec.kasni || {}).filter(v => +v > 0).length : 0;
+  $('attInfo').textContent = rec ? t.saved(Object.values(rec.p || {}).filter(Boolean).length, Object.keys(rec.p || {}).length) + (lateN ? ' · ' + t.lateN(lateN) : '') : (Object.keys(conf).length ? t.prefilled : t.mark);
 }
 function renderFees() {
   if (!can(3)) return;
@@ -313,6 +344,16 @@ function showInvite(p) {
   $('fExtra').innerHTML = ''; $('fSave').hidden = true;
   $('sheet').classList.add('on');
 }
+function editProbe(id) {
+  const x = S.probe.find(p => p.id === id); if (!x) return;
+  openForm(t.ft.probaEdit, [['sk', 'select', 1, skOpts()], ['dan', 'select', 1, sel(t.days.map((d, i) => [i, d]))], ['od', 'time', 1], ['do', 'time', 1], ['mj', 'text'], ['kor', 'area']], x, o => updateDoc(doc(db, 'probe', id), o));
+}
+function showPot(pid, ds) {
+  const x = S.probe.find(p => p.id === pid); if (!x) return;
+  const o = odg(pid, ds), ms = skMembers(x.sk).filter(c => c.racun !== false).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+  const grp = (title, l) => `<div class="day">${esc(title)} (${l.length})</div>` + (l.map(c => `<div style="min-height:36px;border-bottom:1px solid var(--line);padding:6px 0">${esc(c.ime)}</div>`).join('') || '<div class="mute">–</div>');
+  sheet(t.potTitle, `<p class="mute" style="margin-top:4px">${esc(skN(x.sk))} · ${esc(shortDay(ds))} · ${esc(x.od)}</p>` + grp(t.gYes, ms.filter(c => o[c.id] === 'da')) + grp(t.gNo, ms.filter(c => o[c.id] === 'ne')) + grp(t.gNone, ms.filter(c => !o[c.id])));
+}
 function sheet(title, body) {
   cur = null; $('fTitle').textContent = title; $('fBody').innerHTML = body; $('fExtra').innerHTML = ''; $('fSave').hidden = true; $('sheet').classList.add('on');
 }
@@ -335,7 +376,7 @@ const ADD = {
     setTimeout(() => showInvite({ ...p, id: code }), 50);
   }),
   nastup: () => openForm(t.ft.nastup, [['naziv', 'text', 1], ['datum', 'date', 1], ['vrijeme', 'time'], ['mjesto', 'text'], ['sk', 'multi', 0, skOpts(), t.f.sks], ['opis', 'area']], {}, o => addDoc(collection(db, 'nastupi'), { ...o, autor: S.uid, created: serverTimestamp() })),
-  proba: () => openForm(t.ft.proba, [['sk', 'select', 1, skOpts()], ['dan', 'select', 1, sel(t.days.map((d, i) => [i, d]))], ['od', 'time', 1], ['do', 'time', 1], ['mj', 'text']], { od: '19:00', do: '21:00' }, o => addDoc(collection(db, 'probe'), o)),
+  proba: () => openForm(t.ft.proba, [['sk', 'select', 1, skOpts()], ['dan', 'select', 1, sel(t.days.map((d, i) => [i, d]))], ['od', 'time', 1], ['do', 'time', 1], ['mj', 'text'], ['kor', 'area']], { od: '19:00', do: '21:00' }, o => addDoc(collection(db, 'probe'), o)),
   radionica: () => openForm(t.ft.radionica, [['naziv', 'text', 1], ['datum', 'date', 1], ['od', 'time'], ['do', 'time'], ['mjesto', 'text'], ['voditelj', 'text'], ['sk', 'multi', 0, skOpts(), t.f.sks], ['opis', 'area']], { od: '18:00', do: '20:00' }, o => addDoc(collection(db, 'radionice'), { ...o, p: {}, autor: S.uid, created: serverTimestamp() })),
   obavijest: () => openForm(t.ft.obavijest, [['naslov', 'text', 1], ['tekst', 'area', 1]], {}, o => addDoc(collection(db, 'obavijesti'), { ...o, datum: today(), autor: S.uid, procitali: { [S.uid]: Date.now() }, created: serverTimestamp() })),
   clan: () => openForm(t.ft.clan, [['ime', 'text', 1], ['sk', 'select', 1, skOpts()], ['uloga', 'text'], ['tel', 'tel']], {}, o => addDoc(collection(db, 'clanovi'), { ...o, email: '', role: 6, racun: false, created: serverTimestamp() })),
@@ -385,6 +426,10 @@ document.addEventListener('click', async e => {
     try { await deleteDoc(doc(db, k, id)); } catch (err) { fail(err); }
     return;
   }
+  const po = e.target.closest('[data-pot]');
+  if (po) { const [pid, ds, v] = po.dataset.pot.split('|'); po.disabled = true; try { await setDoc(doc(db, 'potvrde', pid + '_' + ds), { proba: pid, datum: ds, odgovori: { [S.uid]: v } }, { merge: true }); } catch (err) { fail(err); } po.disabled = false; return; }
+  const pl = e.target.closest('[data-potlist]'); if (pl) { const [pid, ds] = pl.dataset.potlist.split('|'); return showPot(pid, ds); }
+  const pe = e.target.closest('[data-pedit]'); if (pe && !e.target.closest('button')) return editProbe(pe.dataset.pedit);
   const rd = e.target.closest('[data-read]');
   if (rd) { rd.disabled = true; try { await updateDoc(doc(db, 'obavijesti', rd.dataset.read), { ['procitali.' + S.uid]: Date.now() }); } catch (err) { rd.disabled = false; fail(err); } return; }
   const ur = e.target.closest('[data-unread]'); if (ur) return showUnread(ur.dataset.unread);
@@ -403,12 +448,14 @@ $('editInfo').onclick = () => openForm(t.ft.info, [['naziv', 'text', 1], ['opis'
 $('q').oninput = renderMembers;
 $('attDate').value = today();
 $('attSk').onchange = $('attDate').onchange = () => { $('attList').dataset.dirty = '0'; renderAtt(); };
-$('attList').onchange = () => { $('attList').dataset.dirty = '1'; };
+$('attList').onchange = $('attList').oninput = e => { $('attList').dataset.dirty = '1'; const li = e.target.closest('.late'); if (li && +li.value > 0) { const cb = li.closest('.attrow').querySelector('input[type=checkbox]'); if (cb) cb.checked = true; } };
 $('attSave').onclick = async () => {
   const s = +$('attSk').value, d = $('attDate').value || today(), p = {};
-  $('attList').querySelectorAll('input').forEach(i => p[i.value] = i.checked);
+  const kasni = {};
+  $('attList').querySelectorAll('input[type=checkbox]').forEach(i => p[i.value] = i.checked);
+  $('attList').querySelectorAll('.late').forEach(i => { const m = Math.round(+i.value); if (m > 0) { kasni[i.dataset.id] = m; p[i.dataset.id] = true; } });
   if (!Object.keys(p).length) return;
-  try { await setDoc(doc(db, 'dolasci', s + '_' + d), { sk: s, datum: d, p, autor: S.uid }); $('attList').dataset.dirty = '0'; toast(t.savedOk); } catch (err) { fail(err); }
+  try { await setDoc(doc(db, 'dolasci', s + '_' + d), { sk: s, datum: d, p, kasni, autor: S.uid }); $('attList').dataset.dirty = '0'; toast(t.savedOk); } catch (err) { fail(err); }
 };
 $('feeYear').onchange = renderFees;
 $('feeList').onchange = async e => {
