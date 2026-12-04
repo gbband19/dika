@@ -38,7 +38,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 .sec{margin:22px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .sec h2{font-size:21px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.card{background:color-mix(in srgb,var(--card) 72%,transparent);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
 .mute{color:var(--mute);font-size:14px}
 .btn{min-height:44px;border:0;border-radius:10px;background:var(--ink);color:var(--on);font-weight:800;padding:0 16px;cursor:pointer}
 .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid currentColor}
@@ -245,6 +245,12 @@ nav button.on{color:var(--ink)}
 </nav>
 <div class="sheet" id="sheet"><form id="frm"><div class="row"><h2 class="grow" id="fTitle"></h2><button type="button" class="x" id="fClose">×</button></div><div id="fBody"></div><button class="btn" id="fSave" style="width:100%;margin-top:16px" data-t="save"></button><div id="fExtra"></div></form></div>
 <div class="toast" id="toast" role="status"></div>
+<!-- Logo u pozadini: stoji na mjestu dok se stranica pomiče -->
+<style>
+.bglogo{position:fixed;inset:0;z-index:-1;pointer-events:none;background:center 58%/min(92vw,560px) no-repeat url(logo.png);opacity:.14}
+@media (prefers-color-scheme:dark){.bglogo{filter:invert(1);opacity:.17}}
+</style>
+<div class="bglogo" aria-hidden="true"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
