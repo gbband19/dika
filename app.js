@@ -5,6 +5,7 @@ import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signI
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { T } from "./i18n.js";
+window.__splash?.(45);
 
 /* ---------- Razine pristupa ----------
    0 čeka odobrenje · 1 predsjednik · 2 zamjenik · 3 blagajnik · 4 tajnica
@@ -54,6 +55,7 @@ const lvl = () => owner ? 1 : (S.me?.role ?? 0);
 const can = n => lvl() >= 1 && lvl() <= n;
 
 function screen(name) {
+  if (name !== 'load') window.__splashDone?.();
   for (const s of ['login', 'auth', 'load', 'pending', 'app']) $('s-' + s).hidden = s !== name;
   $('nav').hidden = name !== 'app';
   $('meBtn').hidden = !(name === 'app' || name === 'pending');
@@ -83,6 +85,7 @@ $('regForm').onsubmit = async e => {
   finally { $('aBtn').disabled = false; }
 };
 function watchMe() {
+  window.__splash?.(80);
   meUnsub = onSnapshot(doc(db, 'clanovi', S.uid), snap => {
     clearTimeout(slowT);
     const prev = S.me?.role;
@@ -101,6 +104,7 @@ function watchMe() {
   }, e => { clearTimeout(slowT); fail(e); });
 }
 onAuthStateChanged(auth, u => {
+  window.__splash?.(65);
   meUnsub?.(); meUnsub = null; adminUnsub?.(); adminUnsub = null; stopData();
   S.me = null; S.uid = u?.uid || null; owner = false; adminUid = null; creating = false;
   if (!u) { screen('login'); return; }

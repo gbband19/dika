@@ -98,6 +98,38 @@ nav button.on{color:var(--ink)}
 </style>
 </head>
 <body>
+<!-- UČITAVANJE: logo i postotak od 0 do 100 % -->
+<style>
+#splash{position:fixed;inset:0;z-index:50;background:light-dark(#fff,#111);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;transition:opacity .4s}
+#splash.out{opacity:0;pointer-events:none}
+#splash .slogo{width:min(62vw,280px);aspect-ratio:1;background:center/contain no-repeat url(logo.png)}
+@media (prefers-color-scheme:dark){#splash .slogo{filter:invert(1)}}
+#splash .sbar{width:min(70vw,300px);height:10px;border-radius:99px;background:light-dark(#eee,#2a2a2a);overflow:hidden}
+#splash .sbar i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#d8172b 0 10px,#fff 10px 20px);border-radius:99px;transition:width .2s}
+#splash .spct{font:800 28px/1 Lexend,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:light-dark(#111,#f2f2f2)}
+</style>
+<div id="splash" role="progressbar" aria-label="DIKA" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <div class="slogo"></div>
+  <div class="sbar"><i id="sBar"></i></div>
+  <div class="spct" id="sPct">0 %</div>
+</div>
+<script>
+// Postotak raste prema cilju koji aplikacija postavlja po koracima; 100 % tek kad je sve spremno.
+(function () {
+  var cur = 0, goal = 25, done = false, el = document.getElementById('splash'), bar = document.getElementById('sBar'), pct = document.getElementById('sPct');
+  function draw() { var v = Math.floor(cur); bar.style.width = v + '%'; pct.textContent = v + ' %'; el.setAttribute('aria-valuenow', v); }
+  var timer = setInterval(function () {
+    var cap = done ? 100 : Math.min(goal, 95);
+    if (cur < cap) cur = Math.min(cap, cur + Math.max(0.4, (cap - cur) * (done ? 0.35 : 0.08)));
+    else if (!done && cur < 95) cur += 0.05;           // polagano dalje dok se čeka
+    draw();
+    if (done && cur >= 100) { clearInterval(timer); setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 450); }, 250); }
+  }, 30);
+  window.__splash = function (v) { if (v > goal) goal = v; };
+  window.__splashDone = function () { done = true; };
+  setTimeout(function () { done = true; }, 20000);       // sigurnosno: nikad ne ostaje zauvijek
+})();
+</script>
 <header class="top">
   <div class="tools">
     <div class="lang" id="lang"><button data-l="hr">HR</button><button data-l="de">DE</button><button data-l="en">EN</button></div>
