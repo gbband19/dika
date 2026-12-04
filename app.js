@@ -48,7 +48,7 @@ function errText(e) {
 const fail = e => { console.error(e); toast(errText(e)); };
 
 /* ---------- Stanje ---------- */
-const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [] };
+const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [] };
 let meUnsub = null, dataUnsubs = [];
 // Administrator = vlasnik aplikacije (samo jedna osoba); ima sve ovlasti bez obzira na razinu u KUD-u
 const lvl = () => owner ? 1 : (S.me?.role ?? 0);
@@ -123,7 +123,7 @@ onAuthStateChanged(auth, u => {
 });
 
 /* ---------- Pretplate na podatke prema razini ---------- */
-function stopData() { dataUnsubs.forEach(f => f()); dataUnsubs = []; Object.assign(S, { info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [] }); }
+function stopData() { dataUnsubs.forEach(f => f()); dataUnsubs = []; Object.assign(S, { info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [] }); }
 const listOf = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
 function sub(ref, set) { dataUnsubs.push(onSnapshot(ref, s => { set(s); render(); }, fail)); }
 function startData() {
@@ -133,6 +133,7 @@ function startData() {
   sub(collection(db, 'nastupi'), s => S.nastupi = listOf(s));
   if (can(6)) {
     sub(collection(db, 'probe'), s => S.probe = listOf(s));
+    sub(collection(db, 'radionice'), s => S.radionice = listOf(s));
     sub(collection(db, 'clanovi'), s => S.clanovi = listOf(s));
     sub(collection(db, 'dolasci'), s => { S.dolasci = {}; s.docs.forEach(d => S.dolasci[d.id] = d.data()); });
   }
@@ -167,7 +168,19 @@ const delBtn = (k, need) => can(need) ? `<button class="x" data-del="${k}" aria-
 const dateBox = s => { const d = parse(s); return `<div class="date"><b>${d.getDate()}</b><span>${t.mj[d.getMonth()]}</span></div>`; };
 const chips = a => (Array.isArray(a) ? a : []).map(i => `<span class="chip">${esc(skN(i))}</span>`).join('');
 const gigCard = g => `<div class="card row">${dateBox(g.datum)}<div class="grow"><b>${esc(g.naziv)}</b><div class="mute">${esc(g.vrijeme)}${g.mjesto ? ' · ' + esc(g.mjesto) : ''}</div>${g.opis ? `<div style="font-size:15px;margin-top:4px">${esc(g.opis)}</div>` : ''}<div>${chips(g.sk)}</div></div>${delBtn('nastupi:' + g.id, 5)}</div>`;
-const newsCard = n => `<div class="card"><div class="row"><b class="grow">${esc(n.naslov)}</b>${delBtn('obavijesti:' + n.id, 5)}</div><div class="mute">${fmt(n.datum)}</div><p style="margin:6px 0 0;white-space:pre-line">${esc(n.tekst)}</p></div>`;
+const readers = () => S.clanovi.filter(c => c.role >= 1 && c.role <= 7 && c.racun !== false);
+const isRead = n => !!(n.procitali && n.procitali[S.uid]);
+const newsCard = n => {
+  const mine = isRead(n);
+  let foot = mine ? `<div class="readok">✓ ${esc(t.readOk)}</div>` : `<button class="btn sm" style="margin-top:10px;width:100%" data-read="${esc(n.id)}">${esc(t.confirmRead)}</button>`;
+  if (can(5)) { const rs = readers(), a = rs.filter(c => n.procitali && n.procitali[c.id]).length; foot += `<div class="row" style="margin-top:8px"><span class="mute grow">${esc(t.readCount(a, rs.length))}</span>${a < rs.length ? `<button class="link" data-unread="${esc(n.id)}">${esc(t.whoNot)}</button>` : ''}</div>`; }
+  return `<div class="card${mine ? '' : ' unread'}"><div class="row"><b class="grow">${esc(n.naslov)}</b>${delBtn('obavijesti:' + n.id, 5)}</div><div class="mute">${fmt(n.datum)}</div><p style="margin:6px 0 0;white-space:pre-line">${esc(n.tekst)}</p>${foot}</div>`;
+};
+const wsCard = r => {
+  const p = r.p || {}, sk = Array.isArray(r.sk) && r.sk.length ? r.sk : null;
+  const exp = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || sk.includes(c.sk))).length, came = Object.values(p).filter(Boolean).length;
+  return `<div class="card row" style="align-items:flex-start">${dateBox(r.datum)}<div class="grow"><b>${esc(r.naziv)}</b><div class="mute">${esc(r.od || '')}${r.do ? '–' + esc(r.do) : ''}${r.mjesto ? ' · ' + esc(r.mjesto) : ''}</div>${r.voditelj ? `<div class="mute">${esc(t.f.voditelj)}: ${esc(r.voditelj)}</div>` : ''}${r.opis ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line">${esc(r.opis)}</div>` : ''}<div>${chips(r.sk)}</div>${can(5) ? `<button class="btn sm ghost" style="margin-top:8px" data-wsatt="${esc(r.id)}">${esc(t.attShort)}${Object.keys(p).length ? ` · ${came}/${exp}` : ''}</button>` : ''}</div>${delBtn('radionice:' + r.id, 5)}</div>`;
+};
 const active = c => c.role >= 1 && c.role <= 6;
 function attPct(id) { let tot = 0, yes = 0; for (const k in S.dolasci) { const p = S.dolasci[k].p || {}; if (id in p) { tot++; if (p[id]) yes++; } } return tot ? Math.round(yes / tot * 100) : null; }
 
@@ -179,7 +192,9 @@ const SKI = [
   // Dječji folklor: dječak i djevojčica
   SVG('<circle cx="14" cy="15" r="4.5"/><path d="M14 19.5V30M14 30l-3 12M14 30l3 12M14 23l-5 6M14 23l10 3"/><circle cx="34" cy="15" r="4.5"/><circle cx="28.6" cy="12.5" r="1.8"/><circle cx="39.4" cy="12.5" r="1.8"/><path d="M34 19.5V25M34 25l-6 10h12zM32 35l-1 7M36 35l1 7M34 23l-10 3M34 23l5 6"/>'),
   // Tamburaši: tambura
-  SVG('<g transform="rotate(-28 24 24)"><path d="M24 45c-9 0-11.5-9-7.5-15 2.5-3.8 5.2-5 7.5-5s5 1.2 7.5 5c4 6 1.5 15-7.5 15z"/><circle cx="24" cy="34" r="3"/><path d="M22 25V8h4v17M21 8l1-5h4l1 5M19.5 5h2M26.5 5h2M20.5 41h7"/><path d="M23.3 9v32M24.7 9v32" stroke-width="0.8"/></g>')
+  SVG('<g transform="rotate(-28 24 24)"><path d="M24 45c-9 0-11.5-9-7.5-15 2.5-3.8 5.2-5 7.5-5s5 1.2 7.5 5c4 6 1.5 15-7.5 15z"/><circle cx="24" cy="34" r="3"/><path d="M22 25V8h4v17M21 8l1-5h4l1 5M19.5 5h2M26.5 5h2M20.5 41h7"/><path d="M23.3 9v32M24.7 9v32" stroke-width="0.8"/></g>'),
+  // Član KUD-a: osoba sa srcem
+  SVG('<circle cx="20" cy="11" r="5"/><path d="M20 16v14M20 30l-5 12M20 30l5 12M20 21l-8 6M20 21l8 6"/><path d="M36 22c-2.2-3.2-7-1.6-6 2.2.6 2.3 3.6 4.5 6 6.3 2.4-1.8 5.4-4 6-6.3 1-3.8-3.8-5.4-6-2.2z"/>')
 ];
 let memTab = -1;
 function render() {
@@ -205,6 +220,10 @@ function render() {
   const bd = [...S.probe].sort((a, b) => a.dan - b.dan || String(a.od).localeCompare(String(b.od)));
   $('sched').innerHTML = bd.length ? t.days.map((d, i) => { const l = bd.filter(x => x.dan === i); return l.length ? `<div class="day">${d}</div>` + l.map(x => `<div class="card row"><div class="grow"><b>${esc(x.od)}–${esc(x.do)}</b> · ${esc(skN(x.sk))}<div class="mute">${esc(x.mj)}</div></div>${delBtn('probe:' + x.id, 5)}</div>`).join('') : ''; }).join('') : empty(t.noSlot);
   $('news').innerHTML = news.map(newsCard).join('') || empty(t.noNews);
+  const unread = news.filter(n => !isRead(n)).length, nb = document.querySelector('nav button[data-v=vise]');
+  nb.querySelector('.badge')?.remove(); if (unread) nb.insertAdjacentHTML('beforeend', `<span class="badge">${unread}</span>`);
+  const wsU = S.radionice.filter(r => r.datum >= td).sort((a, b) => (a.datum + (a.od || '')).localeCompare(b.datum + (b.od || ''))), wsP = S.radionice.filter(r => r.datum < td).sort((a, b) => b.datum.localeCompare(a.datum));
+  $('rad').innerHTML = (wsU.length ? `<div class="day">${t.upc}</div>` + wsU.map(wsCard).join('') : empty(t.noWorkshop)) + (wsP.length ? `<div class="day">${t.past}</div>` + wsP.map(wsCard).join('') : '');
   const F = t.f, web = I.web ? (/^https:\/\//.test(I.web) ? I.web : 'https://' + String(I.web).replace(/^http:\/\//, '')) : '';
   $('info').innerHTML = `<dl class="kv"><dt>${F.naziv}</dt><dd>${esc(I.naziv || 'DIKA')}</dd><dt>${F.about}</dt><dd>${esc(I.opis)}</dd><dt>${F.adresa}</dt><dd>${esc(I.adresa)}</dd><dt>${F.telefon}</dt><dd>${esc(I.telefon)}</dd><dt>${F.email}</dt><dd>${esc(I.email)}</dd><dt>${F.web}</dt><dd>${web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(I.web)}</a>` : ''}</dd>${can(3) ? `<dt>${F.clanarina}</dt><dd>${esc(I.clanarina)}</dd>` : ''}</dl>`;
   renderMembers(); renderAtt(); renderFees();
@@ -294,6 +313,21 @@ function showInvite(p) {
   $('fExtra').innerHTML = ''; $('fSave').hidden = true;
   $('sheet').classList.add('on');
 }
+function sheet(title, body) {
+  cur = null; $('fTitle').textContent = title; $('fBody').innerHTML = body; $('fExtra').innerHTML = ''; $('fSave').hidden = true; $('sheet').classList.add('on');
+}
+function showUnread(id) {
+  const n = S.obavijesti.find(x => x.id === id); if (!n) return;
+  const l = readers().filter(c => !(n.procitali && n.procitali[c.id])).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+  sheet(t.notReadTitle, `<p class="mute" style="margin-top:4px">${esc(n.naslov)}</p>` + (l.map(c => `<div class="row" style="min-height:44px;border-bottom:1px solid var(--line)"><div class="av" style="width:32px;height:32px;font-size:13px">${esc(initials(c.ime))}</div><span class="grow">${esc(c.ime)}</span><span class="mute">${esc(skN(c.sk))}</span></div>`).join('') || `<p>${esc(t.allRead)}</p>`));
+}
+let wsCur = null;
+function showWsAtt(id) {
+  const r = S.radionice.find(x => x.id === id); if (!r) return; wsCur = id;
+  const sk = Array.isArray(r.sk) && r.sk.length ? r.sk : null, p = r.p || {};
+  const l = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || sk.includes(c.sk))).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+  sheet(t.attWs, `<p class="mute" style="margin-top:4px">${esc(r.naziv)} · ${esc(fmt(r.datum))}</p><div class="att" id="wsList">` + (l.map(c => `<label><input type="checkbox" value="${esc(c.id)}" ${p[c.id] ? 'checked' : ''}><span class="grow">${esc(c.ime)}</span><span class="mute">${esc(skN(c.sk))}</span></label>`).join('') || empty(t.noMem)) + `</div><button type="button" class="btn" id="wsSave" style="width:100%;margin-top:12px">${esc(t.attSave)}</button>`);
+}
 const ADD = {
   poziv: () => openForm(t.inviteTitle, [['ime', 'text', 1], ['sk', 'select', 1, skOpts()], ['uloga', 'text'], ['tel', 'tel'], ['role', 'select', 1, roleOptions({ role: 0, id: '' })]], { role: 6 }, async o => {
     const code = newCode(), p = { ...o, autor: S.uid, created: serverTimestamp() };
@@ -302,7 +336,8 @@ const ADD = {
   }),
   nastup: () => openForm(t.ft.nastup, [['naziv', 'text', 1], ['datum', 'date', 1], ['vrijeme', 'time'], ['mjesto', 'text'], ['sk', 'multi', 0, skOpts(), t.f.sks], ['opis', 'area']], {}, o => addDoc(collection(db, 'nastupi'), { ...o, autor: S.uid, created: serverTimestamp() })),
   proba: () => openForm(t.ft.proba, [['sk', 'select', 1, skOpts()], ['dan', 'select', 1, sel(t.days.map((d, i) => [i, d]))], ['od', 'time', 1], ['do', 'time', 1], ['mj', 'text']], { od: '19:00', do: '21:00' }, o => addDoc(collection(db, 'probe'), o)),
-  obavijest: () => openForm(t.ft.obavijest, [['naslov', 'text', 1], ['tekst', 'area', 1]], {}, o => addDoc(collection(db, 'obavijesti'), { ...o, datum: today(), autor: S.uid, created: serverTimestamp() })),
+  radionica: () => openForm(t.ft.radionica, [['naziv', 'text', 1], ['datum', 'date', 1], ['od', 'time'], ['do', 'time'], ['mjesto', 'text'], ['voditelj', 'text'], ['sk', 'multi', 0, skOpts(), t.f.sks], ['opis', 'area']], { od: '18:00', do: '20:00' }, o => addDoc(collection(db, 'radionice'), { ...o, p: {}, autor: S.uid, created: serverTimestamp() })),
+  obavijest: () => openForm(t.ft.obavijest, [['naslov', 'text', 1], ['tekst', 'area', 1]], {}, o => addDoc(collection(db, 'obavijesti'), { ...o, datum: today(), autor: S.uid, procitali: { [S.uid]: Date.now() }, created: serverTimestamp() })),
   clan: () => openForm(t.ft.clan, [['ime', 'text', 1], ['sk', 'select', 1, skOpts()], ['uloga', 'text'], ['tel', 'tel']], {}, o => addDoc(collection(db, 'clanovi'), { ...o, email: '', role: 6, racun: false, created: serverTimestamp() })),
 };
 function editMember(id) {
@@ -350,6 +385,12 @@ document.addEventListener('click', async e => {
     try { await deleteDoc(doc(db, k, id)); } catch (err) { fail(err); }
     return;
   }
+  const rd = e.target.closest('[data-read]');
+  if (rd) { rd.disabled = true; try { await updateDoc(doc(db, 'obavijesti', rd.dataset.read), { ['procitali.' + S.uid]: Date.now() }); } catch (err) { rd.disabled = false; fail(err); } return; }
+  const ur = e.target.closest('[data-unread]'); if (ur) return showUnread(ur.dataset.unread);
+  const wa = e.target.closest('[data-wsatt]'); if (wa) return showWsAtt(wa.dataset.wsatt);
+  if (e.target.id === 'wsSave') { const p = {}; $('wsList').querySelectorAll('input').forEach(i => p[i.value] = i.checked); try { await updateDoc(doc(db, 'radionice', wsCur), { p }); close(); toast(t.savedOk); } catch (err) { fail(err); } return; }
+  const pt = e.target.closest('[data-prtab]'); if (pt) { document.querySelectorAll('[data-prtab]').forEach(b => b.classList.toggle('on', b === pt)); $('prProbe').hidden = pt.dataset.prtab !== 'probe'; $('prRad').hidden = pt.dataset.prtab !== 'rad'; return; }
   const im = e.target.closest('[data-invmsg]'); if (im) { const p = S.pozivnice.find(x => x.id === im.dataset.invmsg); if (p) showInvite(p); return; }
   if (e.target.id === 'invCopy') { const ta = $('invTxt'); try { await navigator.clipboard.writeText(ta.value); toast(t.copiedMsg); } catch (x) { ta.select(); toast(t.selectMsg); } return; }
   const ap = e.target.closest('[data-approve]');
