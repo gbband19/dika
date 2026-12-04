@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>DIKA Augsburg</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f3,#0e0e0e);--card:light-dark(#fff,#1b1b1b);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#5f5f5f,#a8a8a8);--on:var(--bg);--line:light-dark(#e0e0e0,#343434)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Lexend,system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{background:light-dark(#fff,#151515);padding:calc(env(safe-area-inset-top) + 12px) 16px 14px;position:relative}
+.top .in{max-width:620px;margin:0 auto;display:flex;align-items:center;gap:14px}
+.logo{flex:none;width:clamp(90px,26vw,124px);aspect-ratio:1;background:center/contain no-repeat url(logo.png)}
+@media (prefers-color-scheme:dark){.logo{filter:invert(1)}}
+@media(max-width:600px){.top .in{padding-top:34px}}
+.top h1{font-size:clamp(34px,10vw,48px);font-weight:800;letter-spacing:.02em}
+.top p{margin:2px 0 0;color:var(--mute);font-size:14px;line-height:1.3}
+.tools{position:absolute;top:calc(env(safe-area-inset-top) + 8px);right:10px;display:flex;gap:6px;align-items:center}
+.lang{display:flex;border:1.5px solid var(--line);border-radius:99px;overflow:hidden;background:var(--card)}
+.lang button{border:0;background:none;min-width:40px;min-height:34px;font-size:13px;font-weight:800;color:var(--mute);cursor:pointer}
+.lang button.on{background:var(--ink);color:var(--on)}
+.meBtn{width:38px;height:38px;border-radius:50%;border:0;background:var(--ink);color:var(--on);font-weight:800;cursor:pointer}
+.sah{display:block;width:100%;height:16px}
+.wrap{max-width:620px;margin:0 auto;padding:8px 16px calc(96px + env(safe-area-inset-bottom))}
+.view{display:none}.view.on{display:block;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.sec{margin:22px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sec h2{font-size:21px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.mute{color:var(--mute);font-size:14px}
+.btn{min-height:44px;border:0;border-radius:10px;background:var(--ink);color:var(--on);font-weight:800;padding:0 16px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid currentColor}
+.btn.sm{min-height:38px;padding:0 12px;font-size:14px}
+.btn:disabled{opacity:.5}
+.link{border:0;background:none;color:var(--ink);text-decoration:underline;cursor:pointer;padding:8px 0;font-size:14px}
+.x{border:0;background:none;color:var(--mute);font-size:22px;width:44px;height:44px;cursor:pointer;flex:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #888;outline-offset:2px}
+.row{display:flex;align-items:center;gap:12px}
+.grow{flex:1}
+.chip{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent);margin:2px 4px 0 0}
+.date{flex:none;width:58px;text-align:center;border-radius:10px;background:var(--ink);color:var(--on);padding:6px 0;line-height:1.1}
+.date b{display:block;font-size:22px;font-family:Lexend,sans-serif}.date span{font-size:12px;text-transform:uppercase}
+.empty{text-align:center;color:var(--mute);padding:24px 10px;border:1.5px dashed var(--line);border-radius:14px}
+.hero{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:10px}
+.stat{background:var(--ink);color:var(--on);border-radius:14px;padding:12px 8px;text-align:center}
+.stat b{display:block;font-size:28px;font-family:Lexend,sans-serif}
+.stat span{font-size:13px;opacity:.85;line-height:1.2;display:block}
+.sk{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.sk .card{border-top:5px solid var(--ink);margin:0}
+.sk h3{font-size:18px;margin-bottom:4px}
+.day{font-weight:800;font-size:14px;margin:14px 0 6px}
+.att label{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--line);cursor:pointer}
+.att input{width:22px;height:22px;accent-color:var(--ink)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{min-height:40px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);padding:0 14px;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--ink);border-color:var(--ink);color:var(--on)}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.f2 select,.f2 input,.search{min-height:46px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px;width:100%}
+.search{background:var(--card);margin-bottom:10px}
+.av{flex:none;width:42px;height:42px;border-radius:50%;background:var(--ink);color:var(--on);display:grid;place-items:center;font-weight:800}
+.pct{font-weight:800;font-size:14px;white-space:nowrap}
+.bar{height:5px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
+.role{display:inline-block;font-size:12px;font-weight:800;border:1.5px solid var(--ink);border-radius:99px;padding:0 8px;margin-left:4px;white-space:nowrap}
+.clickable{cursor:pointer}
+.kv{display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 10px;font-size:15px;margin:0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
+.fee label{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--line);cursor:pointer}
+.fee input{width:22px;height:22px;accent-color:var(--ink)}
+
+.auth{max-width:420px;margin:18px auto 0}
+.auth label,.sheet label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+.auth input,.auth select,.sheet input,.sheet select,.sheet textarea{width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px;font-size:16px}
+.msg{min-height:1.5em;font-size:14px;margin:10px 0 0}
+.msg.err{color:light-dark(#b00020,#ff8a8a)}
+
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:3px solid var(--ink);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;background:none;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--mute);cursor:pointer;padding:0 2px;text-align:center;line-height:1.15}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--ink)}
+.sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.sheet.on{display:flex}
+.sheet form{background:var(--card);width:100%;max-width:620px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet textarea{min-height:90px}
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--on);padding:10px 16px;border-radius:10px;font-weight:600;z-index:10;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="tools">
+    <div class="lang" id="lang"><button data-l="hr">HR</button><button data-l="de">DE</button><button data-l="en">EN</button></div>
+    <button class="meBtn" id="meBtn" hidden></button>
+  </div>
+  <div class="in">
+    <div class="logo" role="img" aria-label="Logo DIKA"></div>
+    <div><h1 id="kudName">DIKA</h1><p id="kudTag"></p></div>
+  </div>
+</header>
+<svg class="sah" viewBox="0 0 400 16" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs><pattern id="ps" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#fff"/><rect width="8" height="8" fill="#d8172b"/><rect x="8" y="8" width="8" height="8" fill="#d8172b"/></pattern></defs>
+  <rect width="400" height="16" fill="url(#ps)"/>
+</svg>
+
+<main class="wrap">
+  <!-- PRISTUPNICA -->
+  <section id="s-auth" hidden>
+    <div class="card auth">
+      <h2 data-t="haveCode"></h2>
+      <form id="codeForm">
+        <label for="aCode" data-t="codeLabel"></label><input id="aCode" autocomplete="off" autocapitalize="characters" style="letter-spacing:.12em;text-transform:uppercase">
+        <button class="btn" id="cBtn" style="width:100%;margin-top:12px" data-t="codeBtn"></button>
+        <p class="msg" id="cMsg"></p>
+      </form>
+    </div>
+    <div class="card auth">
+      <h2 data-t="regTitle"></h2>
+      <form id="regForm">
+        <p data-t="regTxt"></p>
+        <label for="aIme" data-tf="ime"></label><input id="aIme" autocomplete="name" required>
+        <label for="aSk" data-tf="sk"></label><select id="aSk"></select>
+        <button class="btn" id="aBtn" style="width:100%;margin-top:16px" data-t="regBtn"></button>
+        <p class="msg" id="aMsg"></p>
+      </form>
+      <button class="link" data-logout data-t="logout"></button>
+    </div>
+  </section>
+
+  <section id="s-load" class="empty" style="margin-top:24px" data-t="loading"></section>
+
+  <section id="s-login" hidden>
+    <div class="card auth" style="text-align:center">
+      <h2 data-t="loginTitle"></h2>
+      <p data-t="loginTxt"></p>
+      <button class="btn" id="gBtn" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span data-t="googleBtn"></span></button>
+      <p class="msg" id="gMsg"></p>
+    </div>
+  </section>
+
+  <section id="s-pending" hidden>
+    <div class="card auth"><h2 data-t="pendTitle"></h2><p data-t="pendTxt"></p><button class="btn ghost" data-logout data-t="logout"></button></div>
+  </section>
+
+  <div id="s-app" hidden>
+    <section class="view on" id="v-home">
+      <div class="hero" id="stats"></div>
+      <div class="sec"><h2 data-t="next"></h2></div>
+      <div id="nextGig"></div>
+      <div class="sec"><h2 data-t="latest"></h2></div>
+      <div id="homeNews"></div>
+      <div class="sec"><h2 data-t="ourSk"></h2></div>
+      <div class="sk" id="homeSk"></div>
+    </section>
+
+    <section class="view" id="v-nastupi">
+      <div class="sec"><h2 data-t="gigs"></h2><button class="btn sm" data-add="nastup" data-need="5" data-t="addGig"></button></div>
+      <div id="gigs"></div>
+    </section>
+
+    <section class="view" id="v-probe">
+      <div class="sec"><h2 data-t="sched"></h2><button class="btn sm" data-add="proba" data-need="5" data-t="addSlot"></button></div>
+      <div id="sched"></div>
+      <div data-need="5">
+        <div class="sec"><h2 data-t="attTitle"></h2></div>
+        <div class="card">
+          <div class="f2"><select id="attSk"></select><input type="date" id="attDate"></div>
+          <div class="att" id="attList"></div>
+          <div class="row" style="margin-top:12px;flex-wrap:wrap"><span class="mute grow" id="attInfo"></span><button class="btn" id="attSave" data-t="attSave"></button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="v-clanovi">
+      <div data-need="4" id="pendBox"></div>
+      <div class="sec"><h2 data-t="members"></h2><button class="btn sm ghost" data-add="clan" data-need="4" data-t="addMember"></button></div>
+      <button class="btn" data-add="poziv" data-need="4" data-t="invite" style="width:100%;margin-bottom:12px"></button>
+      <div data-need="4" id="invBox"></div>
+      <input class="search" id="q" type="search">
+      <div class="tabs" id="memTabs"></div>
+      <div id="members"></div>
+      <div data-need="3">
+        <div class="sec"><h2 data-t="fees"></h2><select id="feeYear" class="search" style="width:auto;margin:0"></select></div>
+        <div class="card"><p class="mute" id="feeSum" style="margin-top:0"></p><div class="fee" id="feeList"></div></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-vise">
+      <div class="sec"><h2 data-t="news"></h2><button class="btn sm" data-add="obavijest" data-need="5" data-t="addNews"></button></div>
+      <div id="news"></div>
+      <div class="sec"><h2 data-t="about"></h2><button class="btn sm ghost" id="editInfo" data-need="4" data-t="edit"></button></div>
+      <div class="card" id="info"></div>
+    </section>
+  </div>
+</main>
+
+<nav id="nav" hidden>
+  <button class="on" data-v="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span data-t="nHome"></span></button>
+  <button data-v="nastupi"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 16.4 6.6 19.4l1.3-6L3.4 9.3l6-.7z"/></svg><span data-t="gigs"></span></button>
+  <button data-v="probe" data-need="6"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span data-t="nProbe"></span></button>
+  <button data-v="clanovi" data-need="6"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/></svg><span data-t="members"></span></button>
+  <button data-v="vise"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg><span data-t="news"></span></button>
+</nav>
+<div class="sheet" id="sheet"><form id="frm"><div class="row"><h2 class="grow" id="fTitle"></h2><button type="button" class="x" id="fClose">×</button></div><div id="fBody"></div><button class="btn" id="fSave" style="width:100%;margin-top:16px" data-t="save"></button><div id="fExtra"></div></form></div>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
