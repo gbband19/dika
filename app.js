@@ -307,10 +307,16 @@ function editMember(id) {
     if ('role' in o && o.role !== c.role) await updateDoc(doc(db, 'clanovi', id), { role: o.role });
   }, extra);
 }
+const curTheme = () => document.documentElement.dataset.theme || 'auto';
+function setTheme(k) {
+  if (k === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = k;
+  try { k === 'auto' ? localStorage.removeItem('dika-theme') : localStorage.setItem('dika-theme', k); } catch (e) {}
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.classList.toggle('on', b.dataset.themeSet === k));
+}
 function openProfile() {
   const me = S.me; if (!me) return;
   const y = new Date().getFullYear(), f = S.clanarine.find(x => x.clan === S.uid && x.god === y);
-  const extra = `<div class="card" style="margin-top:14px"><dl class="kv"><dt>${t.f.email}</dt><dd>${esc(me.email)}</dd><dt>${t.f.role}</dt><dd>${owner ? esc(t.roleAdmin) + ' · ' : ''}${esc(t.roles[me.role] || '')}</dd><dt>${t.f.sk}</dt><dd>${esc(skN(me.sk))}</dd>${can(7) ? `<dt>${t.myFee} ${y}</dt><dd>${f?.placeno ? t.feePaid : t.feeOpen}</dd>` : ''}</dl></div><button type="button" class="btn ghost" style="width:100%" data-logout>${esc(t.logout)}</button>`;
+  const extra = `<div class="card" style="margin-top:14px"><dl class="kv"><dt>${t.f.email}</dt><dd>${esc(me.email)}</dd><dt>${t.f.role}</dt><dd>${owner ? esc(t.roleAdmin) + ' · ' : ''}${esc(t.roles[me.role] || '')}</dd><dt>${t.f.sk}</dt><dd>${esc(skN(me.sk))}</dd>${can(7) ? `<dt>${t.myFee} ${y}</dt><dd>${f?.placeno ? t.feePaid : t.feeOpen}</dd>` : ''}</dl></div><div class="mute" style="margin-top:6px">${esc(t.theme)}</div><div class="thsel">${['auto','light','dark'].map(k => `<button type="button" data-theme-set="${k}" class="${curTheme() === k ? 'on' : ''}">${esc(t['th_' + k])}</button>`).join('')}</div><button type="button" class="btn ghost" style="width:100%" data-logout>${esc(t.logout)}</button>`;
   openForm(t.ft.profil, [['ime', 'text', 1], ['tel', 'tel']], me, async o => {
     const data = {}; for (const k of ['ime', 'tel']) if (o[k] !== me[k]) data[k] = o[k];
     if (Object.keys(data).length) await updateDoc(doc(db, 'clanovi', S.uid), data);
@@ -320,6 +326,7 @@ function openProfile() {
 /* ---------- Događaji ---------- */
 let armed = null;
 document.addEventListener('click', async e => {
+  const ts = e.target.closest('[data-theme-set]'); if (ts) return setTheme(ts.dataset.themeSet);
   if (e.target.closest('[data-logout]')) { close(); return signOut(auth); }
   const lg = e.target.closest('[data-l]');
   if (lg) { L = lg.dataset.l; t = T[L]; try { localStorage.setItem(LK, L); } catch (x) {} staticText(); return render(); }
