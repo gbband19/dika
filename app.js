@@ -28,6 +28,10 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d
 const parse = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const skN = i => t.sk[i] ?? '';
+// Član može biti u više sekcija: sks = [..]; sk = glavna (prva) sekcija
+const memberSks = c => (Array.isArray(c?.sks) && c.sks.length ? c.sks : [c?.sk ?? 0]).map(Number);
+const hasSk = (c, s) => memberSks(c).includes(+s);
+const skNames = c => memberSks(c).map(skN).join(', ');
 const fmt = s => { const d = parse(s); return L === 'en' ? `${t.mj[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}${L === 'hr' ? '.' : ''}`; };
 const empty = x => `<div class="empty">${x}</div>`;
 
@@ -80,7 +84,7 @@ $('regForm').onsubmit = async e => {
   e.preventDefault();
   const ime = $('aIme').value.trim(); if (!ime) return $('aIme').focus();
   $('aBtn').disabled = true;
-  try { await setDoc(doc(db, 'clanovi', S.uid), { ime, email: myEmail, sk: +$('aSk').value, tel: '', uloga: '', role: 0, racun: true, created: serverTimestamp() }); }
+  try { await setDoc(doc(db, 'clanovi', S.uid), { ime, email: myEmail, sk: +$('aSk').value, sks: [+$('aSk').value], tel: '', uloga: '', role: 0, racun: true, created: serverTimestamp() }); }
   catch (err) { $('aMsg').className = 'msg err'; $('aMsg').textContent = errText(err); }
   finally { $('aBtn').disabled = false; }
 };
@@ -179,7 +183,7 @@ const newsCard = n => {
 };
 const wsCard = r => {
   const p = r.p || {}, sk = Array.isArray(r.sk) && r.sk.length ? r.sk : null;
-  const exp = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || sk.includes(c.sk))).length, came = Object.values(p).filter(Boolean).length;
+  const exp = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || memberSks(c).some(x => sk.includes(x)))).length, came = Object.values(p).filter(Boolean).length;
   return `<div class="card row" style="align-items:flex-start">${dateBox(r.datum)}<div class="grow"><b>${esc(r.naziv)}</b><div class="mute">${esc(r.od || '')}${r.do ? '–' + esc(r.do) : ''}${r.mjesto ? ' · ' + esc(r.mjesto) : ''}</div>${r.voditelj ? `<div class="mute">${esc(t.f.voditelj)}: ${esc(r.voditelj)}</div>` : ''}${r.opis ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line">${esc(r.opis)}</div>` : ''}<div>${chips(r.sk)}</div>${can(5) ? `<button class="btn sm ghost" style="margin-top:8px" data-wsatt="${esc(r.id)}">${esc(t.attShort)}${Object.keys(p).length ? ` · ${came}/${exp}` : ''}</button>` : ''}</div>${delBtn('radionice:' + r.id, 5)}</div>`;
 };
 const active = c => c.role >= 1 && c.role <= 6;
@@ -188,12 +192,14 @@ const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.get
 const dayIdx = ds => (parse(ds).getDay() + 6) % 7;
 function nextDate(dan) { const d = new Date(); for (let i = 0; i < 7; i++) { if ((d.getDay() + 6) % 7 === +dan) return ymd(d); d.setDate(d.getDate() + 1); } return ymd(d); }
 const shortDay = ds => { const d = parse(ds), w = t.days[dayIdx(ds)].slice(0, 3); return L === 'en' ? `${w} ${t.mj[d.getMonth()]} ${d.getDate()}` : `${w} ${d.getDate()}. ${d.getMonth() + 1}.`; };
-const skMembers = sk => S.clanovi.filter(c => c.sk === sk && c.role >= 1 && c.role <= 6);
+const skMembers = sk => S.clanovi.filter(c => hasSk(c, sk) && c.role >= 1 && c.role <= 6);
 const odg = (pid, ds) => (S.potvrde[pid + '_' + ds] || {}).odgovori || {};
+// tko se broji za probu: članovi te sekcije + svi ostali koji su se javili
+const potPeople = (x, o) => S.clanovi.filter(c => c.racun !== false && c.role >= 1 && c.role <= 6 && (hasSk(c, x.sk) || o[c.id]));
 function probeCard(x) {
-  const nd = nextDate(x.dan), o = odg(x.id, nd), ms = skMembers(x.sk).filter(c => c.racun !== false);
+  const nd = nextDate(x.dan), o = odg(x.id, nd), ms = potPeople(x, o);
   const da = ms.filter(c => o[c.id] === 'da').length, ne = ms.filter(c => o[c.id] === 'ne').length, mine = o[S.uid];
-  const inSk = S.me && S.me.sk === x.sk && can(6);
+  const inSk = can(6);
   const edit = can(5);
   return `<div class="card${edit ? ' clickable' : ''}"${edit ? ` data-pedit="${esc(x.id)}"` : ''}><div class="row"><div class="grow"><b>${esc(x.od)}–${esc(x.do)}</b> · ${esc(skN(x.sk))}<div class="mute">${esc(x.mj)}</div></div>${delBtn('probe:' + x.id, 5)}</div>`
     + (x.kor ? `<div class="kor"><span class="mute">${esc(t.f.kor)}:</span> ${esc(x.kor)}</div>` : '')
@@ -231,11 +237,11 @@ function render() {
   $('stats').innerHTML = st.map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
   $('nextGig').innerHTML = up[0] ? gigCard(up[0]) : empty(t.noGig);
   $('homeNews').innerHTML = news.slice(0, 2).map(newsCard).join('') || empty(t.noNews);
-  const mySlots = S.me ? S.probe.filter(x => x.sk === S.me.sk).sort((a, b) => (nextDate(a.dan) + a.od).localeCompare(nextDate(b.dan) + b.od)) : [];
+  const mySlots = S.me ? S.probe.filter(x => hasSk(S.me, x.sk)).sort((a, b) => (nextDate(a.dan) + a.od).localeCompare(nextDate(b.dan) + b.od)) : [];
   $('myProbeBox').hidden = !(can(6) && mySlots.length);
   $('myProbe').innerHTML = mySlots.length ? probeCard(mySlots[0]) : '';
   $('homeSk').innerHTML = t.sk.map((s, i) => {
-    const n = S.clanovi.filter(c => c.sk === i && active(c)).length;
+    const n = S.clanovi.filter(c => hasSk(c, i) && active(c)).length;
     const p = S.probe.filter(x => x.sk === i).sort((a, b) => a.dan - b.dan).map(x => t.days[x.dan].slice(0, 3) + ' ' + x.od).join(', ');
     return `<div class="card"><div class="skhead"><span class="skico" aria-hidden="true">${SKI[i] || ''}</span><h3>${esc(s)}</h3></div>${can(6) ? `<div class="mute">${n} ${t.nMem}</div><div style="font-size:14px;margin-top:4px">${p ? t.rehe + esc(p) : t.noRehe}</div>` : ''}</div>`;
   }).join('');
@@ -254,23 +260,23 @@ function render() {
 function renderMembers() {
   if (!can(6)) return;
   const inv = [...S.pozivnice].sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
-  $('invBox').innerHTML = can(4) && inv.length ? `<div class="sec"><h2>${t.invites}</h2></div>` + inv.map(p => `<div class="card row"><div class="grow"><b>${esc(p.ime)}</b><span class="role">${esc(t.roles[p.role] || '')}</span><div class="mute">${esc(skN(p.sk))} · ${t.code}: <b style="letter-spacing:.08em">${esc(p.id)}</b></div></div><button class="btn sm ghost" data-invmsg="${esc(p.id)}">${t.message}</button>${delBtn('pozivnice:' + p.id, 4)}</div>`).join('') : '';
+  $('invBox').innerHTML = can(4) && inv.length ? `<div class="sec"><h2>${t.invites}</h2></div>` + inv.map(p => `<div class="card row"><div class="grow"><b>${esc(p.ime)}</b><span class="role">${esc(t.roles[p.role] || '')}</span><div class="mute">${esc(skNames(p))} · ${t.code}: <b style="letter-spacing:.08em">${esc(p.id)}</b></div></div><button class="btn sm ghost" data-invmsg="${esc(p.id)}">${t.message}</button>${delBtn('pozivnice:' + p.id, 4)}</div>`).join('') : '';
   const pend = S.clanovi.filter(c => c.role === 0);
-  $('pendBox').innerHTML = can(4) && pend.length ? `<div class="sec"><h2>${t.pending}</h2></div>` + pend.map(c => `<div class="card row"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b><div class="mute">${esc(c.email)} · ${esc(skN(c.sk))}</div></div><button class="btn sm" data-approve="${esc(c.id)}">${t.approve}</button>${delBtn('clanovi:' + c.id, 2)}</div>`).join('') : '';
+  $('pendBox').innerHTML = can(4) && pend.length ? `<div class="sec"><h2>${t.pending}</h2></div>` + pend.map(c => `<div class="card row"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b><div class="mute">${esc(c.email)} · ${esc(skNames(c))}</div></div><button class="btn sm" data-approve="${esc(c.id)}">${t.approve}</button>${delBtn('clanovi:' + c.id, 2)}</div>`).join('') : '';
   $('memTabs').innerHTML = [t.all, ...t.sk].map((n, i) => `<button class="${i - 1 === memTab ? 'on' : ''}" data-tab="${i - 1}">${esc(n)}</button>`).join('');
   const q = $('q').value.trim().toLowerCase();
-  const l = S.clanovi.filter(c => c.role >= 1 && (memTab < 0 || c.sk === memTab) && String(c.ime).toLowerCase().includes(q))
+  const l = S.clanovi.filter(c => c.role >= 1 && (memTab < 0 || hasSk(c, memTab)) && String(c.ime).toLowerCase().includes(q))
     .sort((a, b) => (a.role === 7) - (b.role === 7) || String(a.ime).localeCompare(String(b.ime), 'hr'));
   $('members').innerHTML = l.map(c => {
     const p = c.role <= 6 ? attPct(c.id) : null, edit = can(4) && (!isAdm(c) || owner);
     const lc = can(5) ? lateCount(c.id) : 0, contact = can(5) ? [c.tel, c.email, lc ? t.lateCount(lc) : ''].filter(Boolean).map(esc).join(' · ') : '';
-    return `<div class="card row${edit ? ' clickable' : ''}"${edit ? ` data-edit="${esc(c.id)}"` : ''} style="${c.role === 7 ? 'opacity:.6' : ''}"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b>${isAdm(c) ? `<span class="role" style="background:var(--ink);color:var(--on)">${esc(t.roleAdmin)}</span>` : ''}${c.role <= 5 || c.role === 7 ? `<span class="role">${esc(t.roles[c.role])}</span>` : ''}<div class="mute">${esc(skN(c.sk))}${c.uloga ? ' · ' + esc(c.uloga) : ''}${c.racun === false ? ' · ' + t.noAccount : ''}</div>${contact ? `<div class="mute">${contact}</div>` : ''}${p !== null ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>${p !== null ? `<span class="pct">${p} %</span>` : ''}</div>`;
+    return `<div class="card row${edit ? ' clickable' : ''}"${edit ? ` data-edit="${esc(c.id)}"` : ''} style="${c.role === 7 ? 'opacity:.6' : ''}"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b>${isAdm(c) ? `<span class="role" style="background:var(--ink);color:var(--on)">${esc(t.roleAdmin)}</span>` : ''}${c.role <= 5 || c.role === 7 ? `<span class="role">${esc(t.roles[c.role])}</span>` : ''}<div class="mute">${esc(skNames(c))}${c.uloga ? ' · ' + esc(c.uloga) : ''}${c.racun === false ? ' · ' + t.noAccount : ''}</div>${contact ? `<div class="mute">${contact}</div>` : ''}${p !== null ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>${p !== null ? `<span class="pct">${p} %</span>` : ''}</div>`;
   }).join('') || empty(t.noMem);
 }
 function renderAtt() {
   if (!can(5)) return;
   const s = +($('attSk').value || 0), d = $('attDate').value || today(), rec = S.dolasci[s + '_' + d];
-  const l = S.clanovi.filter(c => c.sk === s && active(c)).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+  const l = S.clanovi.filter(c => hasSk(c, s) && active(c)).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
   const keep = {}; $('attList').querySelectorAll('input').forEach(i => keep[i.value] = i.checked);
   const dirty = $('attList').dataset.key === s + '_' + d && $('attList').dataset.dirty === '1';
   $('attList').dataset.key = s + '_' + d;
@@ -316,7 +322,7 @@ function openForm(title, fields, values, onSave, extra = '') {
     let el;
     if (ty === 'area') el = `<textarea name="${n}" ${req}>${esc(v)}</textarea>`;
     else if (ty === 'select') el = `<select name="${n}">${opts.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(v) === ov ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`;
-    else if (ty === 'multi') return `<label>${lab}</label>` + opts.map(([ov, ol]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" name="${n}" value="${esc(ov)}" checked style="width:22px;min-height:22px">${esc(ol)}</label>`).join('');
+    else if (ty === 'multi') return `<label>${lab}</label>` + opts.map(([ov, ol]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" name="${n}" value="${esc(ov)}" ${!Array.isArray(values[n]) || values[n].map(String).includes(ov) ? 'checked' : ''} style="width:22px;min-height:22px">${esc(ol)}</label>`).join('');
     else el = `<input name="${n}" type="${ty}" value="${esc(v)}" ${req}${ty === 'number' ? ' min="0" step="0.01" inputmode="decimal"' : ''}>`;
     return `<label>${lab}${r ? ' *' : ''}</label>${el}`;
   }).join('');
@@ -350,7 +356,7 @@ function editProbe(id) {
 }
 function showPot(pid, ds) {
   const x = S.probe.find(p => p.id === pid); if (!x) return;
-  const o = odg(pid, ds), ms = skMembers(x.sk).filter(c => c.racun !== false).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+  const o = odg(pid, ds), ms = potPeople(x, o).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
   const grp = (title, l) => `<div class="day">${esc(title)} (${l.length})</div>` + (l.map(c => `<div style="min-height:36px;border-bottom:1px solid var(--line);padding:6px 0">${esc(c.ime)}</div>`).join('') || '<div class="mute">–</div>');
   sheet(t.potTitle, `<p class="mute" style="margin-top:4px">${esc(skN(x.sk))} · ${esc(shortDay(ds))} · ${esc(x.od)}</p>` + grp(t.gYes, ms.filter(c => o[c.id] === 'da')) + grp(t.gNo, ms.filter(c => o[c.id] === 'ne')) + grp(t.gNone, ms.filter(c => !o[c.id])));
 }
@@ -360,17 +366,18 @@ function sheet(title, body) {
 function showUnread(id) {
   const n = S.obavijesti.find(x => x.id === id); if (!n) return;
   const l = readers().filter(c => !(n.procitali && n.procitali[c.id])).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
-  sheet(t.notReadTitle, `<p class="mute" style="margin-top:4px">${esc(n.naslov)}</p>` + (l.map(c => `<div class="row" style="min-height:44px;border-bottom:1px solid var(--line)"><div class="av" style="width:32px;height:32px;font-size:13px">${esc(initials(c.ime))}</div><span class="grow">${esc(c.ime)}</span><span class="mute">${esc(skN(c.sk))}</span></div>`).join('') || `<p>${esc(t.allRead)}</p>`));
+  sheet(t.notReadTitle, `<p class="mute" style="margin-top:4px">${esc(n.naslov)}</p>` + (l.map(c => `<div class="row" style="min-height:44px;border-bottom:1px solid var(--line)"><div class="av" style="width:32px;height:32px;font-size:13px">${esc(initials(c.ime))}</div><span class="grow">${esc(c.ime)}</span><span class="mute">${esc(skNames(c))}</span></div>`).join('') || `<p>${esc(t.allRead)}</p>`));
 }
 let wsCur = null;
 function showWsAtt(id) {
   const r = S.radionice.find(x => x.id === id); if (!r) return; wsCur = id;
   const sk = Array.isArray(r.sk) && r.sk.length ? r.sk : null, p = r.p || {};
-  const l = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || sk.includes(c.sk))).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
-  sheet(t.attWs, `<p class="mute" style="margin-top:4px">${esc(r.naziv)} · ${esc(fmt(r.datum))}</p><div class="att" id="wsList">` + (l.map(c => `<label><input type="checkbox" value="${esc(c.id)}" ${p[c.id] ? 'checked' : ''}><span class="grow">${esc(c.ime)}</span><span class="mute">${esc(skN(c.sk))}</span></label>`).join('') || empty(t.noMem)) + `</div><button type="button" class="btn" id="wsSave" style="width:100%;margin-top:12px">${esc(t.attSave)}</button>`);
+  const l = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || memberSks(c).some(x => sk.includes(x)))).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+  sheet(t.attWs, `<p class="mute" style="margin-top:4px">${esc(r.naziv)} · ${esc(fmt(r.datum))}</p><div class="att" id="wsList">` + (l.map(c => `<label><input type="checkbox" value="${esc(c.id)}" ${p[c.id] ? 'checked' : ''}><span class="grow">${esc(c.ime)}</span><span class="mute">${esc(skNames(c))}</span></label>`).join('') || empty(t.noMem)) + `</div><button type="button" class="btn" id="wsSave" style="width:100%;margin-top:12px">${esc(t.attSave)}</button>`);
 }
 const ADD = {
-  poziv: () => openForm(t.inviteTitle, [['ime', 'text', 1], ['sk', 'select', 1, skOpts()], ['uloga', 'text'], ['tel', 'tel'], ['role', 'select', 1, roleOptions({ role: 0, id: '' })]], { role: 6 }, async o => {
+  poziv: () => openForm(t.inviteTitle, [['ime', 'text', 1], ['sks', 'multi', 1, skOpts(), t.f.sks], ['uloga', 'text'], ['tel', 'tel'], ['role', 'select', 1, roleOptions({ role: 0, id: '' })]], { role: 6, sks: [] }, async o => {
+    if (!o.sks.length) o.sks = [0]; o.sk = o.sks[0];
     const code = newCode(), p = { ...o, autor: S.uid, created: serverTimestamp() };
     await setDoc(doc(db, 'pozivnice', code), p);
     setTimeout(() => showInvite({ ...p, id: code }), 50);
@@ -379,16 +386,18 @@ const ADD = {
   proba: () => openForm(t.ft.proba, [['sk', 'select', 1, skOpts()], ['dan', 'select', 1, sel(t.days.map((d, i) => [i, d]))], ['od', 'time', 1], ['do', 'time', 1], ['mj', 'text'], ['kor', 'area']], { od: '19:00', do: '21:00' }, o => addDoc(collection(db, 'probe'), o)),
   radionica: () => openForm(t.ft.radionica, [['naziv', 'text', 1], ['datum', 'date', 1], ['od', 'time'], ['do', 'time'], ['mjesto', 'text'], ['voditelj', 'text'], ['sk', 'multi', 0, skOpts(), t.f.sks], ['opis', 'area']], { od: '18:00', do: '20:00' }, o => addDoc(collection(db, 'radionice'), { ...o, p: {}, autor: S.uid, created: serverTimestamp() })),
   obavijest: () => openForm(t.ft.obavijest, [['naslov', 'text', 1], ['tekst', 'area', 1]], {}, o => addDoc(collection(db, 'obavijesti'), { ...o, datum: today(), autor: S.uid, procitali: { [S.uid]: Date.now() }, created: serverTimestamp() })),
-  clan: () => openForm(t.ft.clan, [['ime', 'text', 1], ['sk', 'select', 1, skOpts()], ['uloga', 'text'], ['tel', 'tel']], {}, o => addDoc(collection(db, 'clanovi'), { ...o, email: '', role: 6, racun: false, created: serverTimestamp() })),
+  clan: () => openForm(t.ft.clan, [['ime', 'text', 1], ['sks', 'multi', 1, skOpts(), t.f.sks], ['uloga', 'text'], ['tel', 'tel']], { sks: [] }, o => { if (!o.sks.length) o.sks = [0]; o.sk = o.sks[0]; return addDoc(collection(db, 'clanovi'), { ...o, email: '', role: 6, racun: false, created: serverTimestamp() }); }),
 };
 function editMember(id) {
   const c = S.clanovi.find(x => x.id === id); if (!c) return;
-  const ro = roleOptions(c), fields = [['ime', 'text', 1], ['sk', 'select', 1, skOpts()], ['uloga', 'text'], ['tel', 'tel']];
+  const ro = roleOptions(c), fields = [['ime', 'text', 1], ['sks', 'multi', 1, skOpts(), t.f.sks], ['uloga', 'text'], ['tel', 'tel']];
   if (c.racun === false) fields.splice(3, 0, ['email', 'email']);
   if (ro.length) fields.push(['role', 'select', 1, ro]);
   const extra = can(2) && c.id !== S.uid && !isAdm(c) && (c.role !== 1 || lvl() === 1) ? `<button type="button" class="btn ghost" style="width:100%;margin-top:10px" data-del="clanovi:${esc(c.id)}">${esc(t.del)}</button>` : '';
-  openForm(t.ft.editClan, fields, c, async o => {
-    const data = {}; for (const k of ['ime', 'sk', 'uloga', 'tel', 'email']) if (k in o && o[k] !== c[k]) data[k] = o[k];
+  openForm(t.ft.editClan, fields, { ...c, sks: memberSks(c) }, async o => {
+    if (!o.sks.length) o.sks = memberSks(c);
+    const data = {}; for (const k of ['ime', 'uloga', 'tel', 'email']) if (k in o && o[k] !== c[k]) data[k] = o[k];
+    if (JSON.stringify(o.sks) !== JSON.stringify(memberSks(c))) { data.sks = o.sks; data.sk = o.sks[0]; }
     if (Object.keys(data).length) await updateDoc(doc(db, 'clanovi', id), data);
     if ('role' in o && o.role !== c.role) await updateDoc(doc(db, 'clanovi', id), { role: o.role });
   }, extra);
@@ -402,7 +411,7 @@ function setTheme(k) {
 function openProfile() {
   const me = S.me; if (!me) return;
   const y = new Date().getFullYear(), f = S.clanarine.find(x => x.clan === S.uid && x.god === y);
-  const extra = `<div class="card" style="margin-top:14px"><dl class="kv"><dt>${t.f.email}</dt><dd>${esc(me.email)}</dd><dt>${t.f.role}</dt><dd>${owner ? esc(t.roleAdmin) + ' · ' : ''}${esc(t.roles[me.role] || '')}</dd><dt>${t.f.sk}</dt><dd>${esc(skN(me.sk))}</dd>${can(7) ? `<dt>${t.myFee} ${y}</dt><dd>${f?.placeno ? t.feePaid : t.feeOpen}</dd>` : ''}</dl></div><div class="mute" style="margin-top:6px">${esc(t.theme)}</div><div class="thsel">${['auto','light','dark'].map(k => `<button type="button" data-theme-set="${k}" class="${curTheme() === k ? 'on' : ''}">${esc(t['th_' + k])}</button>`).join('')}</div><button type="button" class="btn ghost" style="width:100%" data-logout>${esc(t.logout)}</button>`;
+  const extra = `<div class="card" style="margin-top:14px"><dl class="kv"><dt>${t.f.email}</dt><dd>${esc(me.email)}</dd><dt>${t.f.role}</dt><dd>${owner ? esc(t.roleAdmin) + ' · ' : ''}${esc(t.roles[me.role] || '')}</dd><dt>${t.f.sk}</dt><dd>${esc(skNames(me))}</dd>${can(7) ? `<dt>${t.myFee} ${y}</dt><dd>${f?.placeno ? t.feePaid : t.feeOpen}</dd>` : ''}</dl></div><div class="mute" style="margin-top:6px">${esc(t.theme)}</div><div class="thsel">${['auto','light','dark'].map(k => `<button type="button" data-theme-set="${k}" class="${curTheme() === k ? 'on' : ''}">${esc(t['th_' + k])}</button>`).join('')}</div><button type="button" class="btn ghost" style="width:100%" data-logout>${esc(t.logout)}</button>`;
   openForm(t.ft.profil, [['ime', 'text', 1], ['tel', 'tel']], me, async o => {
     const data = {}; for (const k of ['ime', 'tel']) if (o[k] !== me[k]) data[k] = o[k];
     if (Object.keys(data).length) await updateDoc(doc(db, 'clanovi', S.uid), data);
@@ -476,7 +485,7 @@ $('codeForm').onsubmit = async e => {
     const ref = doc(db, 'pozivnice', c), snap = await getDoc(ref);
     if (!snap.exists()) throw { code: 'badcode' };
     const d = snap.data();
-    await setDoc(doc(db, 'clanovi', S.uid), { ime: d.ime, sk: +d.sk || 0, uloga: d.uloga || '', tel: d.tel || '', email: myEmail || '', role: +d.role || 6, kod: c, racun: true, created: serverTimestamp() });
+    await setDoc(doc(db, 'clanovi', S.uid), { ime: d.ime, sk: +d.sk || 0, sks: Array.isArray(d.sks) && d.sks.length ? d.sks : [+d.sk || 0], uloga: d.uloga || '', tel: d.tel || '', email: myEmail || '', role: +d.role || 6, kod: c, racun: true, created: serverTimestamp() });
     await deleteDoc(ref);
   } catch (err) { msg.className = 'msg err'; msg.textContent = err?.code === 'badcode' ? t.badCode : errText(err); }
   finally { $('cBtn').disabled = false; }
