@@ -99,6 +99,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
 nav button.on{color:var(--ink)}
 nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#d8172b;color:#fff;font-size:11px;font-weight:800;line-height:18px}
 .potname{font-size:13px;font-weight:800;margin:10px 0 -2px}
+.stbox{margin-top:6px}.stbox .hero{margin-top:0}.stsk{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.stnote{font-size:12px;color:var(--mute);margin:8px 0 0}
 .kor{margin-top:8px;font-size:15px;white-space:pre-line}
 .potbox{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .potbtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
@@ -207,7 +208,6 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
 
   <div id="s-app" hidden>
     <section class="view on" id="v-home">
-      <div class="hero" id="stats"></div>
       <div id="myProbeBox" hidden><div class="sec"><h2 data-t="myProbes"></h2></div><div id="myProbe"></div></div>
       <div class="sec"><h2 data-t="next"></h2></div>
       <div id="nextGig"></div>
@@ -215,6 +215,7 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
       <div id="homeNews"></div>
       <div class="sec"><h2 data-t="ourSk"></h2></div>
       <div class="sk" id="homeSk"></div>
+      <div class="hero" id="stats" style="margin-top:22px"></div>
     </section>
 
     <section class="view" id="v-nastupi">
@@ -225,10 +226,12 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
     <section class="view" id="v-probe">
       <div class="tabs" style="margin-top:14px"><button class="on" data-prtab="probe" data-t="nProbe"></button><button data-prtab="rad" data-t="workshops"></button></div>
       <div id="prRad" hidden>
+        <div id="radStats"></div>
         <div class="sec"><h2 data-t="workshops"></h2><button class="btn sm" data-add="radionica" data-need="5" data-t="addWorkshop"></button></div>
         <div id="rad"></div>
       </div>
       <div id="prProbe">
+      <div id="probeStats"></div>
       <div class="sec"><h2 data-t="sched"></h2><button class="btn sm" data-add="proba" data-need="5" data-t="addSlot"></button></div>
       <div id="sched"></div>
       <div data-need="5">

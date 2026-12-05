@@ -222,6 +222,23 @@ function probeCard(x) {
     + potRows(x, nd, o, inSk)
     + `<div class="row" style="margin-top:6px"><span class="mute grow">${esc(t.potCount(da, ne, ms.length - da - ne))}</span>${can(5) ? `<button class="link" data-potlist="${esc(x.id)}|${nd}">${esc(t.list)}</button>` : ''}</div></div></div>`;
 }
+/* ---------- Statistika proba i radionica ---------- */
+const tile = (n, l) => `<div class="stat"><b>${n}</b><span>${esc(l)}</span></div>`;
+function renderStats(td) {
+  if (!can(6)) return;
+  const y = String(new Date().getFullYear());
+  const recs = Object.values(S.dolasci), ry = recs.filter(r => String(r.datum).startsWith(y));
+  let tot = 0, yes = 0; ry.forEach(r => { const v = Object.values(r.p || {}); tot += v.length; yes += v.filter(Boolean).length; });
+  const per = t.sk.map((n, i) => [n, ry.filter(r => +r.sk === i).length]).filter(x => x[1]);
+  $('probeStats').innerHTML = `<div class="sec"><h2>${esc(t.statReh)}</h2></div><div class="card stbox"><div class="hero">${tile(ry.length, t.inYear(y))}${tile(recs.length, t.total)}${tile(tot ? Math.round(yes / tot * 100) + ' %' : '–', t.avgAtt)}</div>`
+    + (per.length ? `<div class="stsk">${per.map(([n, c]) => `<span class="chip">${esc(n)}: ${c}</span>`).join('')}</div>` : '')
+    + `<p class="stnote">${esc(t.statNote)}</p></div>`;
+  const held = S.radionice.filter(r => r.datum < td || (r.datum === td && Object.keys(r.p || {}).length)), hy = held.filter(r => String(r.datum).startsWith(y));
+  const upc = S.radionice.filter(r => r.datum >= td && !held.includes(r)).length;
+  let wt = 0, wy = 0; hy.forEach(r => { const v = Object.values(r.p || {}); wt += v.length; wy += v.filter(Boolean).length; });
+  $('radStats').innerHTML = `<div class="sec"><h2>${esc(t.statWs)}</h2></div><div class="card stbox"><div class="hero">${tile(hy.length, t.inYear(y))}${tile(held.length, t.total)}${tile(upc, t.upcomingN)}</div>`
+    + (wt ? `<p class="stnote">${esc(t.avgAtt)}: ${Math.round(wy / wt * 100)} %</p>` : '') + `</div>`;
+}
 function lateCount(id) { let n = 0; for (const k in S.dolasci) { const l = S.dolasci[k].kasni || {}; if (+l[id] > 0) n++; } return n; }
 function attPct(id) { let tot = 0, yes = 0; for (const k in S.dolasci) { const p = S.dolasci[k].p || {}; if (id in p) { tot++; if (p[id]) yes++; } } return tot ? Math.round(yes / tot * 100) : null; }
 
@@ -267,6 +284,7 @@ function render() {
   const unread = news.filter(n => !isRead(n)).length, nb = document.querySelector('nav button[data-v=vise]');
   nb.querySelector('.badge')?.remove(); if (unread) nb.insertAdjacentHTML('beforeend', `<span class="badge">${unread}</span>`);
   const wsU = S.radionice.filter(r => r.datum >= td).sort((a, b) => (a.datum + (a.od || '')).localeCompare(b.datum + (b.od || ''))), wsP = S.radionice.filter(r => r.datum < td).sort((a, b) => b.datum.localeCompare(a.datum));
+  renderStats(td);
   $('rad').innerHTML = (wsU.length ? `<div class="day">${t.upc}</div>` + wsU.map(wsCard).join('') : empty(t.noWorkshop)) + (wsP.length ? `<div class="day">${t.past}</div>` + wsP.map(wsCard).join('') : '');
   const F = t.f, web = I.web ? (/^https:\/\//.test(I.web) ? I.web : 'https://' + String(I.web).replace(/^http:\/\//, '')) : '';
   $('info').innerHTML = `<dl class="kv"><dt>${F.naziv}</dt><dd>${esc(I.naziv || 'DIKA')}</dd><dt>${F.about}</dt><dd>${esc(I.opis)}</dd><dt>${F.adresa}</dt><dd>${esc(I.adresa)}</dd><dt>${F.telefon}</dt><dd>${esc(I.telefon)}</dd><dt>${F.email}</dt><dd>${esc(I.email)}</dd><dt>${F.web}</dt><dd>${web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(I.web)}</a>` : ''}</dd>${can(3) ? `<dt>${F.clanarina}</dt><dd>${esc(I.clanarina)}</dd>` : ''}</dl>`;

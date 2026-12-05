@@ -1,5 +1,5 @@
 // Jednostavan service worker: aplikacija se otvara i bez interneta (podatke drži Firestore).
-const CACHE = 'dika-v10';
+const CACHE = 'dika-v11';
 const FILES = ['./', 'index.html', 'app.js', 'i18n.js', 'firebase-config.js', 'logo.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
