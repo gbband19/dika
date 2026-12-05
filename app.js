@@ -2,7 +2,7 @@
 // Prijava Google računom (Firebase Authentication), podaci u Cloud Firestoreu.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, addDoc, updateDoc, deleteDoc, query, where, serverTimestamp, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { T } from "./i18n.js";
 window.__splash?.(45);
@@ -52,7 +52,7 @@ function errText(e) {
 const fail = e => { console.error(e); toast(errText(e)); };
 
 /* ---------- Stanje ---------- */
-const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {} };
+const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {}, djeca: [], _fa: [], _fb: [] };
 let meUnsub = null, dataUnsubs = [];
 // Administrator = vlasnik aplikacije (samo jedna osoba); ima sve ovlasti bez obzira na razinu u KUD-u
 const lvl = () => owner ? 1 : (S.me?.role ?? 0);
@@ -127,7 +127,7 @@ onAuthStateChanged(auth, u => {
 });
 
 /* ---------- Pretplate na podatke prema razini ---------- */
-function stopData() { dataUnsubs.forEach(f => f()); dataUnsubs = []; Object.assign(S, { info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {} }); }
+function stopData() { dataUnsubs.forEach(f => f()); dataUnsubs = []; Object.assign(S, { info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {}, djeca: [], _fa: [], _fb: [] }); }
 const listOf = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
 function sub(ref, set) { dataUnsubs.push(onSnapshot(ref, s => { set(s); render(); }, fail)); }
 function startData() {
@@ -143,7 +143,13 @@ function startData() {
     sub(collection(db, 'dolasci'), s => { S.dolasci = {}; s.docs.forEach(d => S.dolasci[d.id] = d.data()); });
   }
   if (can(4)) sub(collection(db, 'pozivnice'), s => S.pozivnice = listOf(s));
-  sub(can(3) ? collection(db, 'clanarine') : query(collection(db, 'clanarine'), where('clan', '==', S.uid)), s => S.clanarine = listOf(s));
+  sub(query(collection(db, 'clanovi'), where('roditelji', 'array-contains', S.uid)), s => S.djeca = listOf(s));
+  if (can(3)) sub(collection(db, 'clanarine'), s => S.clanarine = listOf(s));
+  else {
+    const merge = () => { const m = {}; [...S._fa, ...S._fb].forEach(f => m[f.id] = f); S.clanarine = Object.values(m); };
+    sub(query(collection(db, 'clanarine'), where('clan', '==', S.uid)), s => { S._fa = listOf(s); merge(); });
+    sub(query(collection(db, 'clanarine'), where('vidi', 'array-contains', S.uid)), s => { S._fb = listOf(s); merge(); });
+  }
 }
 
 /* ---------- Prikaz ---------- */
@@ -195,7 +201,16 @@ const shortDay = ds => { const d = parse(ds), w = t.days[dayIdx(ds)].slice(0, 3)
 const skMembers = sk => S.clanovi.filter(c => hasSk(c, sk) && c.role >= 1 && c.role <= 6);
 const odg = (pid, ds) => (S.potvrde[pid + '_' + ds] || {}).odgovori || {};
 // tko se broji za probu: članovi te sekcije + svi ostali koji su se javili
-const potPeople = (x, o) => S.clanovi.filter(c => c.racun !== false && c.role >= 1 && c.role <= 6 && (hasSk(c, x.sk) || o[c.id]));
+const canAnswer = c => c.racun !== false || (Array.isArray(c.roditelji) && c.roditelji.length);
+const potPeople = (x, o) => S.clanovi.filter(c => canAnswer(c) && c.role >= 1 && c.role <= 6 && (hasSk(c, x.sk) || o[c.id]));
+// moja djeca (članovi bez računa povezani s mojim računom)
+const myKids = () => S.djeca.filter(k => k.role >= 1 && k.role <= 6);
+function potRows(x, nd, o, me) {
+  const btns = (who, v) => `<div class="potbtns"><button class="${v === 'da' ? 'on yes' : ''}" data-pot="${esc(x.id)}|${nd}|da|${esc(who)}">✓ ${esc(t.coming)}</button><button class="${v === 'ne' ? 'on no' : ''}" data-pot="${esc(x.id)}|${nd}|ne|${esc(who)}">✗ ${esc(t.notComing)}</button></div>`;
+  const kids = myKids().filter(k => hasSk(k, x.sk));
+  if (!kids.length) return me ? btns(S.uid, o[S.uid]) : '';
+  return (me ? `<div class="potname">${esc(t.me)}</div>` + btns(S.uid, o[S.uid]) : '') + kids.map(k => `<div class="potname">${esc(k.ime)}</div>` + btns(k.id, o[k.id])).join('');
+}
 function probeCard(x) {
   const nd = nextDate(x.dan), o = odg(x.id, nd), ms = potPeople(x, o);
   const da = ms.filter(c => o[c.id] === 'da').length, ne = ms.filter(c => o[c.id] === 'ne').length, mine = o[S.uid];
@@ -204,7 +219,7 @@ function probeCard(x) {
   return `<div class="card${edit ? ' clickable' : ''}"${edit ? ` data-pedit="${esc(x.id)}"` : ''}><div class="row"><div class="grow"><b>${esc(x.od)}–${esc(x.do)}</b> · ${esc(skN(x.sk))}<div class="mute">${esc(x.mj)}</div></div>${delBtn('probe:' + x.id, 5)}</div>`
     + (x.kor ? `<div class="kor"><span class="mute">${esc(t.f.kor)}:</span> ${esc(x.kor)}</div>` : '')
     + `<div class="potbox"><div class="mute">${esc(t.nextReh)}: <b style="color:var(--ink)">${esc(shortDay(nd))}</b></div>`
-    + (inSk ? `<div class="potbtns"><button class="${mine === 'da' ? 'on yes' : ''}" data-pot="${esc(x.id)}|${nd}|da">✓ ${esc(t.coming)}</button><button class="${mine === 'ne' ? 'on no' : ''}" data-pot="${esc(x.id)}|${nd}|ne">✗ ${esc(t.notComing)}</button></div>` : '')
+    + potRows(x, nd, o, inSk)
     + `<div class="row" style="margin-top:6px"><span class="mute grow">${esc(t.potCount(da, ne, ms.length - da - ne))}</span>${can(5) ? `<button class="link" data-potlist="${esc(x.id)}|${nd}">${esc(t.list)}</button>` : ''}</div></div></div>`;
 }
 function lateCount(id) { let n = 0; for (const k in S.dolasci) { const l = S.dolasci[k].kasni || {}; if (+l[id] > 0) n++; } return n; }
@@ -237,9 +252,9 @@ function render() {
   $('stats').innerHTML = st.map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
   $('nextGig').innerHTML = up[0] ? gigCard(up[0]) : empty(t.noGig);
   $('homeNews').innerHTML = news.slice(0, 2).map(newsCard).join('') || empty(t.noNews);
-  const mySlots = S.me ? S.probe.filter(x => hasSk(S.me, x.sk)).sort((a, b) => (nextDate(a.dan) + a.od).localeCompare(nextDate(b.dan) + b.od)) : [];
+  const mySlots = S.me ? S.probe.filter(x => hasSk(S.me, x.sk) || myKids().some(k => hasSk(k, x.sk))).sort((a, b) => (nextDate(a.dan) + a.od).localeCompare(nextDate(b.dan) + b.od)) : [];
   $('myProbeBox').hidden = !(can(6) && mySlots.length);
-  $('myProbe').innerHTML = mySlots.length ? probeCard(mySlots[0]) : '';
+  $('myProbe').innerHTML = mySlots.slice(0, 3).map(probeCard).join('');
   $('homeSk').innerHTML = t.sk.map((s, i) => {
     const n = S.clanovi.filter(c => hasSk(c, i) && active(c)).length;
     const p = S.probe.filter(x => x.sk === i).sort((a, b) => a.dan - b.dan).map(x => t.days[x.dan].slice(0, 3) + ' ' + x.od).join(', ');
@@ -270,7 +285,9 @@ function renderMembers() {
   $('members').innerHTML = l.map(c => {
     const p = c.role <= 6 ? attPct(c.id) : null, edit = can(4) && (!isAdm(c) || owner);
     const lc = can(5) ? lateCount(c.id) : 0, contact = can(5) ? [c.tel, c.email, lc ? t.lateCount(lc) : ''].filter(Boolean).map(esc).join(' · ') : '';
-    return `<div class="card row${edit ? ' clickable' : ''}"${edit ? ` data-edit="${esc(c.id)}"` : ''} style="${c.role === 7 ? 'opacity:.6' : ''}"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b>${isAdm(c) ? `<span class="role" style="background:var(--ink);color:var(--on)">${esc(t.roleAdmin)}</span>` : ''}${c.role <= 5 || c.role === 7 ? `<span class="role">${esc(t.roles[c.role])}</span>` : ''}<div class="mute">${esc(skNames(c))}${c.uloga ? ' · ' + esc(c.uloga) : ''}${c.racun === false ? ' · ' + t.noAccount : ''}</div>${contact ? `<div class="mute">${contact}</div>` : ''}${p !== null ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>${p !== null ? `<span class="pct">${p} %</span>` : ''}</div>`;
+    const par = (c.roditelji || []).map(id => S.clanovi.find(x => x.id === id)?.ime).filter(Boolean), kids = S.clanovi.filter(k => (k.roditelji || []).includes(c.id)).map(k => k.ime);
+    const famLine = par.length ? `${t.parent}: ${par.join(', ')}` : kids.length ? `${t.family}: ${kids.join(', ')}` : '';
+    return `<div class="card row${edit ? ' clickable' : ''}"${edit ? ` data-edit="${esc(c.id)}"` : ''} style="${c.role === 7 ? 'opacity:.6' : ''}"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b>${isAdm(c) ? `<span class="role" style="background:var(--ink);color:var(--on)">${esc(t.roleAdmin)}</span>` : ''}${c.role <= 5 || c.role === 7 ? `<span class="role">${esc(t.roles[c.role])}</span>` : ''}<div class="mute">${esc(skNames(c))}${c.uloga ? ' · ' + esc(c.uloga) : ''}${c.racun === false ? ' · ' + t.noAccount : ''}</div>${contact ? `<div class="mute">${contact}</div>` : ''}${famLine ? `<div class="mute">${esc(famLine)}</div>` : ''}${p !== null ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>${p !== null ? `<span class="pct">${p} %</span>` : ''}</div>`;
   }).join('') || empty(t.noMem);
 }
 function renderAtt() {
@@ -321,8 +338,8 @@ function openForm(title, fields, values, onSave, extra = '') {
     const lab = label || t.f[n], req = r ? 'required' : '', v = values[n] ?? (ty === 'date' ? today() : '');
     let el;
     if (ty === 'area') el = `<textarea name="${n}" ${req}>${esc(v)}</textarea>`;
-    else if (ty === 'select') el = `<select name="${n}">${opts.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(v) === ov ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`;
-    else if (ty === 'multi') return `<label>${lab}</label>` + opts.map(([ov, ol]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" name="${n}" value="${esc(ov)}" ${!Array.isArray(values[n]) || values[n].map(String).includes(ov) ? 'checked' : ''} style="width:22px;min-height:22px">${esc(ol)}</label>`).join('');
+    else if (ty === 'select' || ty === 'ssel') el = `<select name="${n}">${opts.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(v) === ov ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`;
+    else if (ty === 'multi' || ty === 'smulti') return `<label>${lab}</label>` + opts.map(([ov, ol]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" name="${n}" value="${esc(ov)}" ${!Array.isArray(values[n]) || values[n].map(String).includes(ov) ? 'checked' : ''} style="width:22px;min-height:22px">${esc(ol)}</label>`).join('');
     else el = `<input name="${n}" type="${ty}" value="${esc(v)}" ${req}${ty === 'number' ? ' min="0" step="0.01" inputmode="decimal"' : ''}>`;
     return `<label>${lab}${r ? ' *' : ''}</label>${el}`;
   }).join('');
@@ -336,7 +353,7 @@ $('sheet').onclick = e => { if (e.target.id === 'sheet') close(); };
 $('frm').onsubmit = async e => {
   e.preventDefault(); if (!cur) return;
   const fd = new FormData(e.target), o = {};
-  for (const [n, ty] of cur.fields) o[n] = ty === 'multi' ? fd.getAll(n).map(Number) : ty === 'select' || ty === 'number' ? Number(fd.get(n)) : String(fd.get(n) || '').trim();
+  for (const [n, ty] of cur.fields) o[n] = ty === 'smulti' ? fd.getAll(n).map(String) : ty === 'multi' ? fd.getAll(n).map(Number) : ty === 'select' || ty === 'number' ? Number(fd.get(n)) : String(fd.get(n) || '').trim();
   const fn = cur.onSave; close();
   try { await fn(o); toast(t.savedOk); } catch (err) { fail(err); }
 };
@@ -375,6 +392,8 @@ function showWsAtt(id) {
   const l = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || memberSks(c).some(x => sk.includes(x)))).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
   sheet(t.attWs, `<p class="mute" style="margin-top:4px">${esc(r.naziv)} · ${esc(fmt(r.datum))}</p><div class="att" id="wsList">` + (l.map(c => `<label><input type="checkbox" value="${esc(c.id)}" ${p[c.id] ? 'checked' : ''}><span class="grow">${esc(c.ime)}</span><span class="mute">${esc(skNames(c))}</span></label>`).join('') || empty(t.noMem)) + `</div><button type="button" class="btn" id="wsSave" style="width:100%;margin-top:12px">${esc(t.attSave)}</button>`);
 }
+const accHolders = () => S.clanovi.filter(c => c.racun !== false && c.role >= 1 && c.role <= 7).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+const parentOpts = () => [['', '—'], ...accHolders().map(c => [c.id, c.ime])];
 const ADD = {
   poziv: () => openForm(t.inviteTitle, [['ime', 'text', 1], ['sks', 'multi', 1, skOpts(), t.f.sks], ['uloga', 'text'], ['tel', 'tel'], ['role', 'select', 1, roleOptions({ role: 0, id: '' })]], { role: 6, sks: [] }, async o => {
     if (!o.sks.length) o.sks = [0]; o.sk = o.sks[0];
@@ -386,19 +405,28 @@ const ADD = {
   proba: () => openForm(t.ft.proba, [['sk', 'select', 1, skOpts()], ['dan', 'select', 1, sel(t.days.map((d, i) => [i, d]))], ['od', 'time', 1], ['do', 'time', 1], ['mj', 'text'], ['kor', 'area']], { od: '19:00', do: '21:00' }, o => addDoc(collection(db, 'probe'), o)),
   radionica: () => openForm(t.ft.radionica, [['naziv', 'text', 1], ['datum', 'date', 1], ['od', 'time'], ['do', 'time'], ['mjesto', 'text'], ['voditelj', 'text'], ['sk', 'multi', 0, skOpts(), t.f.sks], ['opis', 'area']], { od: '18:00', do: '20:00' }, o => addDoc(collection(db, 'radionice'), { ...o, p: {}, autor: S.uid, created: serverTimestamp() })),
   obavijest: () => openForm(t.ft.obavijest, [['naslov', 'text', 1], ['tekst', 'area', 1]], {}, o => addDoc(collection(db, 'obavijesti'), { ...o, datum: today(), autor: S.uid, procitali: { [S.uid]: Date.now() }, created: serverTimestamp() })),
-  clan: () => openForm(t.ft.clan, [['ime', 'text', 1], ['sks', 'multi', 1, skOpts(), t.f.sks], ['uloga', 'text'], ['tel', 'tel']], { sks: [] }, o => { if (!o.sks.length) o.sks = [0]; o.sk = o.sks[0]; return addDoc(collection(db, 'clanovi'), { ...o, email: '', role: 6, racun: false, created: serverTimestamp() }); }),
+  clan: () => openForm(t.ft.clan, [['ime', 'text', 1], ['sks', 'multi', 1, skOpts(), t.f.sks], ['uloga', 'text'], ['tel', 'tel'], ['roditelj', 'ssel', 0, parentOpts()]], { sks: [] }, o => { if (!o.sks.length) o.sks = [0]; o.sk = o.sks[0]; o.roditelji = o.roditelj ? [o.roditelj] : []; delete o.roditelj; return addDoc(collection(db, 'clanovi'), { ...o, email: '', role: 6, racun: false, created: serverTimestamp() }); }),
 };
 function editMember(id) {
   const c = S.clanovi.find(x => x.id === id); if (!c) return;
   const ro = roleOptions(c), fields = [['ime', 'text', 1], ['sks', 'multi', 1, skOpts(), t.f.sks], ['uloga', 'text'], ['tel', 'tel']];
   if (c.racun === false) fields.splice(3, 0, ['email', 'email']);
+  const noAcc = S.clanovi.filter(k => k.racun === false && k.id !== c.id).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+  if (c.racun === false) fields.push(['roditelj', 'ssel', 0, parentOpts()]);
+  else if (noAcc.length) fields.push(['djeca', 'smulti', 0, noAcc.map(k => [k.id, k.ime]), t.f.djeca]);
+  const kidsNow = noAcc.filter(k => (k.roditelji || []).includes(c.id)).map(k => k.id);
   if (ro.length) fields.push(['role', 'select', 1, ro]);
   const extra = can(2) && c.id !== S.uid && !isAdm(c) && (c.role !== 1 || lvl() === 1) ? `<button type="button" class="btn ghost" style="width:100%;margin-top:10px" data-del="clanovi:${esc(c.id)}">${esc(t.del)}</button>` : '';
-  openForm(t.ft.editClan, fields, { ...c, sks: memberSks(c) }, async o => {
+  openForm(t.ft.editClan, fields, { ...c, sks: memberSks(c), djeca: kidsNow, roditelj: (c.roditelji || [])[0] || '' }, async o => {
     if (!o.sks.length) o.sks = memberSks(c);
     const data = {}; for (const k of ['ime', 'uloga', 'tel', 'email']) if (k in o && o[k] !== c[k]) data[k] = o[k];
     if (JSON.stringify(o.sks) !== JSON.stringify(memberSks(c))) { data.sks = o.sks; data.sk = o.sks[0]; }
+    if ('roditelj' in o) { const old = (c.roditelji || [])[0] || ''; if (o.roditelj !== old) data.roditelji = [...(c.roditelji || []).filter(x => x !== old), ...(o.roditelj ? [o.roditelj] : [])]; }
     if (Object.keys(data).length) await updateDoc(doc(db, 'clanovi', id), data);
+    if ('djeca' in o) {
+      for (const k of o.djeca) if (!kidsNow.includes(k)) await updateDoc(doc(db, 'clanovi', k), { roditelji: arrayUnion(id) });
+      for (const k of kidsNow) if (!o.djeca.includes(k)) await updateDoc(doc(db, 'clanovi', k), { roditelji: arrayRemove(id) });
+    }
     if ('role' in o && o.role !== c.role) await updateDoc(doc(db, 'clanovi', id), { role: o.role });
   }, extra);
 }
@@ -411,7 +439,7 @@ function setTheme(k) {
 function openProfile() {
   const me = S.me; if (!me) return;
   const y = new Date().getFullYear(), f = S.clanarine.find(x => x.clan === S.uid && x.god === y);
-  const extra = `<div class="card" style="margin-top:14px"><dl class="kv"><dt>${t.f.email}</dt><dd>${esc(me.email)}</dd><dt>${t.f.role}</dt><dd>${owner ? esc(t.roleAdmin) + ' · ' : ''}${esc(t.roles[me.role] || '')}</dd><dt>${t.f.sk}</dt><dd>${esc(skNames(me))}</dd>${can(7) ? `<dt>${t.myFee} ${y}</dt><dd>${f?.placeno ? t.feePaid : t.feeOpen}</dd>` : ''}</dl></div><div class="mute" style="margin-top:6px">${esc(t.theme)}</div><div class="thsel">${['auto','light','dark'].map(k => `<button type="button" data-theme-set="${k}" class="${curTheme() === k ? 'on' : ''}">${esc(t['th_' + k])}</button>`).join('')}</div><button type="button" class="btn ghost" style="width:100%" data-logout>${esc(t.logout)}</button>`;
+  const extra = `<div class="card" style="margin-top:14px"><dl class="kv"><dt>${t.f.email}</dt><dd>${esc(me.email)}</dd><dt>${t.f.role}</dt><dd>${owner ? esc(t.roleAdmin) + ' · ' : ''}${esc(t.roles[me.role] || '')}</dd><dt>${t.f.sk}</dt><dd>${esc(skNames(me))}</dd>${can(7) ? `<dt>${t.myFee} ${y}</dt><dd>${f?.placeno ? t.feePaid : t.feeOpen}</dd>` : ''}${S.djeca.map(k => { const kf = S.clanarine.find(x => x.clan === k.id && x.god === y); return `<dt>${esc(k.ime)}</dt><dd>${esc(skNames(k))} · ${t.fee} ${y}: ${kf?.placeno ? t.feePaid : t.feeOpen}</dd>`; }).join('')}</dl></div><div class="mute" style="margin-top:6px">${esc(t.theme)}</div><div class="thsel">${['auto','light','dark'].map(k => `<button type="button" data-theme-set="${k}" class="${curTheme() === k ? 'on' : ''}">${esc(t['th_' + k])}</button>`).join('')}</div><button type="button" class="btn ghost" style="width:100%" data-logout>${esc(t.logout)}</button>`;
   openForm(t.ft.profil, [['ime', 'text', 1], ['tel', 'tel']], me, async o => {
     const data = {}; for (const k of ['ime', 'tel']) if (o[k] !== me[k]) data[k] = o[k];
     if (Object.keys(data).length) await updateDoc(doc(db, 'clanovi', S.uid), data);
@@ -436,7 +464,7 @@ document.addEventListener('click', async e => {
     return;
   }
   const po = e.target.closest('[data-pot]');
-  if (po) { const [pid, ds, v] = po.dataset.pot.split('|'); po.disabled = true; try { await setDoc(doc(db, 'potvrde', pid + '_' + ds), { proba: pid, datum: ds, odgovori: { [S.uid]: v } }, { merge: true }); } catch (err) { fail(err); } po.disabled = false; return; }
+  if (po) { const [pid, ds, v, who] = po.dataset.pot.split('|'); po.disabled = true; try { await setDoc(doc(db, 'potvrde', pid + '_' + ds), { proba: pid, datum: ds, za: who || S.uid, odgovori: { [who || S.uid]: v } }, { merge: true }); } catch (err) { fail(err); } po.disabled = false; return; }
   const pl = e.target.closest('[data-potlist]'); if (pl) { const [pid, ds] = pl.dataset.potlist.split('|'); return showPot(pid, ds); }
   const pe = e.target.closest('[data-pedit]'); if (pe && !e.target.closest('button')) return editProbe(pe.dataset.pedit);
   const rd = e.target.closest('[data-read]');
@@ -470,7 +498,7 @@ $('feeYear').onchange = renderFees;
 $('feeList').onchange = async e => {
   const cb = e.target.closest('[data-fee]'); if (!cb) return;
   const y = +$('feeYear').value, id = cb.dataset.fee;
-  try { await setDoc(doc(db, 'clanarine', y + '_' + id), { god: y, clan: id, placeno: cb.checked, iznos: Number(S.info.clanarina) || 0, datum: today(), autor: S.uid }); }
+  try { await setDoc(doc(db, 'clanarine', y + '_' + id), { god: y, clan: id, vidi: [id, ...((S.clanovi.find(c => c.id === id) || {}).roditelji || [])], placeno: cb.checked, iznos: Number(S.info.clanarina) || 0, datum: today(), autor: S.uid }); }
   catch (err) { cb.checked = !cb.checked; fail(err); }
 };
 
