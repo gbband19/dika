@@ -185,7 +185,7 @@ const newsCard = n => {
   const mine = isRead(n);
   let foot = mine ? `<div class="readok">✓ ${esc(t.readOk)}</div>` : `<button class="btn sm" style="margin-top:10px;width:100%" data-read="${esc(n.id)}">${esc(t.confirmRead)}</button>`;
   if (can(5)) { const rs = readers(), a = rs.filter(c => n.procitali && n.procitali[c.id]).length; foot += `<div class="row" style="margin-top:8px"><span class="mute grow">${esc(t.readCount(a, rs.length))}</span>${a < rs.length ? `<button class="link" data-unread="${esc(n.id)}">${esc(t.whoNot)}</button>` : ''}</div>`; }
-  return `<div class="card${mine ? '' : ' unread'}"><div class="row"><b class="grow">${esc(n.naslov)}</b>${delBtn('obavijesti:' + n.id, 5)}</div><div class="mute">${fmt(n.datum)}</div><p style="margin:6px 0 0;white-space:pre-line">${esc(n.tekst)}</p>${foot}</div>`;
+  return `<div class="card${mine ? '' : ' unread'}"><div class="row"><b class="grow">${esc(n.naslov)}</b>${can(5) ? `<button class="x" data-nedit="${esc(n.id)}" aria-label="${esc(t.edit)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>` : ''}${delBtn('obavijesti:' + n.id, 5)}</div><div class="mute">${fmt(n.datum)}${n.uredeno ? ' · ' + esc(t.edited) + ' ' + fmt(n.uredeno) : ''}</div><p style="margin:6px 0 0;white-space:pre-line">${esc(n.tekst)}</p>${foot}</div>`;
 };
 const wsCard = r => {
   const p = r.p || {}, sk = Array.isArray(r.sk) && r.sk.length ? r.sk : null;
@@ -358,6 +358,7 @@ function openForm(title, fields, values, onSave, extra = '') {
     if (ty === 'area') el = `<textarea name="${n}" ${req}>${esc(v)}</textarea>`;
     else if (ty === 'select' || ty === 'ssel') el = `<select name="${n}">${opts.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(v) === ov ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`;
     else if (ty === 'multi' || ty === 'smulti') return `<label>${lab}</label>` + opts.map(([ov, ol]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" name="${n}" value="${esc(ov)}" ${!Array.isArray(values[n]) || values[n].map(String).includes(ov) ? 'checked' : ''} style="width:22px;min-height:22px">${esc(ol)}</label>`).join('');
+    else if (ty === 'check') return `<label style="display:flex;gap:10px;align-items:center;font-weight:400;margin-top:14px"><input type="checkbox" name="${n}" style="width:22px;min-height:22px">${esc(lab)}</label>`;
     else el = `<input name="${n}" type="${ty}" value="${esc(v)}" ${req}${ty === 'number' ? ' min="0" step="0.01" inputmode="decimal"' : ''}>`;
     return `<label>${lab}${r ? ' *' : ''}</label>${el}`;
   }).join('');
@@ -371,7 +372,7 @@ $('sheet').onclick = e => { if (e.target.id === 'sheet') close(); };
 $('frm').onsubmit = async e => {
   e.preventDefault(); if (!cur) return;
   const fd = new FormData(e.target), o = {};
-  for (const [n, ty] of cur.fields) o[n] = ty === 'smulti' ? fd.getAll(n).map(String) : ty === 'multi' ? fd.getAll(n).map(Number) : ty === 'select' || ty === 'number' ? Number(fd.get(n)) : String(fd.get(n) || '').trim();
+  for (const [n, ty] of cur.fields) o[n] = ty === 'check' ? fd.get(n) === 'on' : ty === 'smulti' ? fd.getAll(n).map(String) : ty === 'multi' ? fd.getAll(n).map(Number) : ty === 'select' || ty === 'number' ? Number(fd.get(n)) : String(fd.get(n) || '').trim();
   const fn = cur.onSave; close();
   try { await fn(o); toast(t.savedOk); } catch (err) { fail(err); }
 };
@@ -394,6 +395,14 @@ function showPot(pid, ds) {
   const o = odg(pid, ds), ms = potPeople(x, o).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
   const grp = (title, l) => `<div class="day">${esc(title)} (${l.length})</div>` + (l.map(c => `<div style="min-height:36px;border-bottom:1px solid var(--line);padding:6px 0">${esc(c.ime)}</div>`).join('') || '<div class="mute">–</div>');
   sheet(t.potTitle, `<p class="mute" style="margin-top:4px">${esc(skN(x.sk))} · ${esc(shortDay(ds))} · ${esc(x.od)}</p>` + grp(t.gYes, ms.filter(c => o[c.id] === 'da')) + grp(t.gNo, ms.filter(c => o[c.id] === 'ne')) + grp(t.gNone, ms.filter(c => !o[c.id])));
+}
+function editNews(id) {
+  const n = S.obavijesti.find(x => x.id === id); if (!n) return;
+  openForm(t.ft.obavijestEdit, [['naslov', 'text', 1], ['tekst', 'area', 1], ['reset', 'check', 0, null, t.resetRead]], n, o => {
+    const data = { naslov: o.naslov, tekst: o.tekst, uredeno: today() };
+    if (o.reset) data.procitali = { [S.uid]: Date.now() };
+    return updateDoc(doc(db, 'obavijesti', id), data);
+  });
 }
 function sheet(title, body) {
   cur = null; $('fTitle').textContent = title; $('fBody').innerHTML = body; $('fExtra').innerHTML = ''; $('fSave').hidden = true; $('sheet').classList.add('on');
@@ -485,6 +494,7 @@ document.addEventListener('click', async e => {
   if (po) { const [pid, ds, v, who] = po.dataset.pot.split('|'); po.disabled = true; try { await setDoc(doc(db, 'potvrde', pid + '_' + ds), { proba: pid, datum: ds, za: who || S.uid, odgovori: { [who || S.uid]: v } }, { merge: true }); } catch (err) { fail(err); } po.disabled = false; return; }
   const pl = e.target.closest('[data-potlist]'); if (pl) { const [pid, ds] = pl.dataset.potlist.split('|'); return showPot(pid, ds); }
   const pe = e.target.closest('[data-pedit]'); if (pe && !e.target.closest('button')) return editProbe(pe.dataset.pedit);
+  const ne = e.target.closest('[data-nedit]'); if (ne) return editNews(ne.dataset.nedit);
   const rd = e.target.closest('[data-read]');
   if (rd) { rd.disabled = true; try { await updateDoc(doc(db, 'obavijesti', rd.dataset.read), { ['procitali.' + S.uid]: Date.now() }); } catch (err) { rd.disabled = false; fail(err); } return; }
   const ur = e.target.closest('[data-unread]'); if (ur) return showUnread(ur.dataset.unread);
