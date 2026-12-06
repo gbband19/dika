@@ -242,8 +242,11 @@ function renderStats(td) {
   $('radStats').innerHTML = `<div class="sec"><h2>${esc(t.statWs)}</h2></div><div class="card stbox"><div class="hero">${tile(hy.length, t.inYear(y))}${tile(held.length, t.total)}${tile(upc, t.upcomingN)}</div>`
     + (wt ? `<p class="stnote">${esc(t.avgAtt)}: ${Math.round(wy / wt * 100)} %</p>` : '') + `</div>`;
 }
-function lateCount(id) { let n = 0; for (const k in S.dolasci) { const l = S.dolasci[k].kasni || {}; if (+l[id] > 0) n++; } return n; }
-function attPct(id) { let tot = 0, yes = 0; for (const k in S.dolasci) { const p = S.dolasci[k].p || {}; if (id in p) { tot++; if (p[id]) yes++; } } return tot ? Math.round(yes / tot * 100) : null; }
+/* Razdoblje evidencije: postotak dolazaka i kašnjenja broje se od datuma evOd (stari upisi ostaju spremljeni) */
+const evOd = () => S.info.evOd || '';
+const inPer = r => !evOd() || String(r.datum) >= evOd();
+function lateCount(id) { let n = 0; for (const k in S.dolasci) { if (!inPer(S.dolasci[k])) continue; const l = S.dolasci[k].kasni || {}; if (+l[id] > 0) n++; } return n; }
+function attPct(id) { let tot = 0, yes = 0; for (const k in S.dolasci) { if (!inPer(S.dolasci[k])) continue; const p = S.dolasci[k].p || {}; if (id in p) { tot++; if (p[id]) yes++; } } return tot ? Math.round(yes / tot * 100) : null; }
 
 /* ---------- Ikonice sekcija (crtež linijom, kao logo) ---------- */
 const SVG = b => `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
@@ -397,6 +400,8 @@ function renderMembers() {
 }
 function renderAtt() {
   if (!can(5)) return;
+  $('evBox').innerHTML = `<span class="grow">${esc(evOd() ? t.evFrom(fmt(evOd())) : t.evAll)}</span>`
+    + (can(4) ? `<button class="btn sm ghost" data-evreset>${esc(t.evReset)}</button>${evOd() ? `<button class="link" data-evundo>${esc(t.evUndo)}</button>` : ''}` : '');
   const s = +($('attSk').value || 0), d = $('attDate').value || today(), rec = S.dolasci[s + '_' + d];
   const l = S.clanovi.filter(c => hasSk(c, s) && active(c)).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
   const keep = {}; $('attList').querySelectorAll('input').forEach(i => keep[i.value] = i.checked);
@@ -610,13 +615,15 @@ document.addEventListener('click', async e => {
   const pt = e.target.closest('[data-prtab]'); if (pt) { document.querySelectorAll('[data-prtab]').forEach(b => b.classList.toggle('on', b === pt)); $('prProbe').hidden = pt.dataset.prtab !== 'probe'; $('prRad').hidden = pt.dataset.prtab !== 'rad'; return; }
   const im = e.target.closest('[data-invmsg]'); if (im) { const p = S.pozivnice.find(x => x.id === im.dataset.invmsg); if (p) showInvite(p); return; }
   if (e.target.id === 'invCopy') { const ta = $('invTxt'); try { await navigator.clipboard.writeText(ta.value); toast(t.copiedMsg); } catch (x) { ta.select(); toast(t.selectMsg); } return; }
+  if (e.target.closest('[data-evreset]')) { openForm(t.evTitle, [['evOd', 'date', 1, null, t.evDate]], { evOd: today() }, o => setDoc(doc(db, 'info', 'main'), { evOd: o.evOd }, { merge: true }), `<p class="mute" style="margin-top:10px">${esc(t.evNote)}</p>`); return; }
+  if (e.target.closest('[data-evundo]')) { try { await setDoc(doc(db, 'info', 'main'), { evOd: '' }, { merge: true }); toast(t.savedOk); } catch (err) { fail(err); } return; }
   const ap = e.target.closest('[data-approve]');
   if (ap) { try { await updateDoc(doc(db, 'clanovi', ap.dataset.approve), { role: 6 }); toast(t.savedOk); } catch (err) { fail(err); } return; }
   const ed = e.target.closest('[data-edit]'); if (ed && !e.target.closest('button')) return editMember(ed.dataset.edit);
   const tb = e.target.closest('[data-tab]'); if (tb) { memTab = +tb.dataset.tab; return renderMembers(); }
 });
 $('meBtn').onclick = openProfile;
-$('editInfo').onclick = () => openForm(t.ft.info, [['naziv', 'text', 1], ['opis', 'text', 0, null, t.f.about], ['adresa', 'text'], ['telefon', 'tel'], ['email', 'email'], ['web', 'text'], ['clanarina', 'number']], S.info, o => setDoc(doc(db, 'info', 'main'), o));
+$('editInfo').onclick = () => openForm(t.ft.info, [['naziv', 'text', 1], ['opis', 'text', 0, null, t.f.about], ['adresa', 'text'], ['telefon', 'tel'], ['email', 'email'], ['web', 'text'], ['clanarina', 'number']], S.info, o => setDoc(doc(db, 'info', 'main'), o, { merge: true }));
 $('q').oninput = renderMembers;
 $('attDate').value = today();
 $('attSk').onchange = $('attDate').onchange = () => { $('attList').dataset.dirty = '0'; renderAtt(); };
