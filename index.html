@@ -260,10 +260,17 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
     </section>
 
     <section class="view" id="v-vise">
+      <div class="tabs" style="margin-top:14px"><button class="on" data-vtab="news" data-t="news"></button><button data-vtab="gal" data-t="gallery"></button></div>
+      <div id="vNews">
       <div class="sec"><h2 data-t="news"></h2><button class="btn sm" data-add="obavijest" data-need="5" data-t="addNews"></button></div>
       <div id="news"></div>
       <div class="sec"><h2 data-t="about"></h2><button class="btn sm ghost" id="editInfo" data-need="4" data-t="edit"></button></div>
       <div class="card" id="info"></div>
+      </div>
+      <div id="vGal" hidden>
+        <div class="sec"><h2 data-t="gallery"></h2><button class="btn sm" data-add="album" data-need="5" data-t="addAlbum"></button></div>
+        <div id="albums"><div class="empty" data-t="loading"></div></div>
+      </div>
     </section>
   </div>
 </main>
@@ -277,6 +284,37 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
 </nav>
 <div class="sheet" id="sheet"><form id="frm"><div class="row"><h2 class="grow" id="fTitle"></h2><button type="button" class="x" id="fClose">×</button></div><div id="fBody"></div><button class="btn" id="fSave" style="width:100%;margin-top:16px" data-t="save"></button><div id="fExtra"></div></form></div>
 <div class="toast" id="toast" role="status"></div>
+<!-- GALERIJA: album i preglednik slika -->
+<style>
+.albums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.alb{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;padding:0;text-align:left}
+.alb .cov{display:grid;grid-template-columns:1fr 1fr;gap:2px;aspect-ratio:1;background:var(--line)}
+.alb .cov img,.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.alb .cov.one{grid-template-columns:1fr}
+.alb .meta{padding:8px 10px}.alb b{display:block;font-size:15px;line-height:1.25}
+.ov{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:calc(env(safe-area-inset-top) + 10px) 14px calc(20px + env(safe-area-inset-bottom))}
+.ov .bar{display:flex;align-items:center;gap:8px;max-width:900px;margin:0 auto 10px;position:sticky;top:calc(-10px - env(safe-area-inset-top));z-index:2;background:var(--bg);padding:8px 0}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;max-width:900px;margin:0 auto}
+.grid button{padding:0;border:0;aspect-ratio:1;cursor:pointer;background:var(--line)}
+.filebtn{position:relative;overflow:hidden;display:inline-flex;align-items:center}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#viewer{position:fixed;inset:0;z-index:30;background:#000;display:none;flex-direction:column;color:#fff;touch-action:pan-y}
+#viewer.on{display:flex}
+#viewer .vtop,#viewer .vbot{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px}
+#viewer .vbot{padding:8px 10px calc(env(safe-area-inset-bottom) + 10px);justify-content:center}
+#viewer .vimg{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#viewer img{max-width:100%;max-height:100%;object-fit:contain}
+#viewer .vbtn{border:0;background:rgb(255 255 255/.14);color:#fff;min-width:44px;min-height:44px;border-radius:99px;font-size:20px;cursor:pointer;padding:0 14px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+#viewer .nav{position:absolute;top:50%;transform:translateY(-50%)}#viewer .nav.l{left:8px}#viewer .nav.r{right:8px}
+#prog{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom));z-index:40;background:var(--ink);color:var(--on);border-radius:12px;padding:10px 14px;min-width:240px;font-weight:700;display:none}
+#prog.on{display:block}#prog .pb{height:6px;border-radius:9px;background:rgb(127 127 127/.4);margin-top:8px;overflow:hidden}#prog .pb i{display:block;height:100%;width:0;background:#d8172b}
+</style>
+<div class="ov" id="albumOv" hidden></div>
+<div id="viewer" role="dialog" aria-modal="true">
+  <div class="vtop"><button class="vbtn" id="vClose" aria-label="Zatvori">✕</button><span class="grow" id="vCount" style="text-align:center;font-weight:700"></span><a class="vbtn" id="vDown" download="DIKA.jpg">⤓</a><button class="vbtn" id="vDel" hidden>🗑</button></div>
+  <div class="vimg"><img id="vImg" alt=""><button class="vbtn nav l" id="vPrev" aria-label="Prethodna">‹</button><button class="vbtn nav r" id="vNext" aria-label="Sljedeća">›</button></div>
+  <div class="vbot"><span id="vCap" style="opacity:.8;font-size:14px"></span></div>
+</div>
+<div id="prog" role="status"><span id="progTxt"></span><div class="pb"><i id="progBar"></i></div></div>
 <!-- Logo u pozadini: stoji na mjestu dok se stranica pomiče -->
 <style>
 .bglogo{position:fixed;inset:0;z-index:-1;pointer-events:none;background:center 58%/min(92vw,560px) no-repeat url(logo.png);opacity:.14}

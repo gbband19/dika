@@ -52,7 +52,7 @@ function errText(e) {
 const fail = e => { console.error(e); toast(errText(e)); };
 
 /* ---------- Stanje ---------- */
-const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {}, djeca: [], _fa: [], _fb: [] };
+const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {}, djeca: [], _fa: [], _fb: [], albumi: null };
 let meUnsub = null, dataUnsubs = [];
 // Administrator = vlasnik aplikacije (samo jedna osoba); ima sve ovlasti bez obzira na razinu u KUD-u
 const lvl = () => owner ? 1 : (S.me?.role ?? 0);
@@ -127,7 +127,7 @@ onAuthStateChanged(auth, u => {
 });
 
 /* ---------- Pretplate na podatke prema razini ---------- */
-function stopData() { dataUnsubs.forEach(f => f()); dataUnsubs = []; Object.assign(S, { info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {}, djeca: [], _fa: [], _fb: [] }); }
+function stopData() { dataUnsubs.forEach(f => f()); dataUnsubs = []; Object.assign(S, { info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {}, djeca: [], _fa: [], _fb: [], albumi: null }); galSub = false; }
 const listOf = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
 function sub(ref, set) { dataUnsubs.push(onSnapshot(ref, s => { set(s); render(); }, fail)); }
 function startData() {
@@ -254,6 +254,90 @@ const SKI = [
   // Član KUD-a: osoba sa srcem
   SVG('<circle cx="20" cy="11" r="5"/><path d="M20 16v14M20 30l-5 12M20 30l5 12M20 21l-8 6M20 21l8 6"/><path d="M36 22c-2.2-3.2-7-1.6-6 2.2.6 2.3 3.6 4.5 6 6.3 2.4-1.8 5.4-4 6-6.3 1-3.8-3.8-5.4-6-2.2z"/>')
 ];
+/* ---------- GALERIJA ----------
+   Slike se smanjuju na mobitelu i spremaju u Firestore (besplatni tarif, bez Storagea):
+   albumi/{id}: naslov, datum, opis, slike:[{id, t (mala slika), w, h}]  ·  slike/{id}: data (velika slika) */
+let galSub = false;
+const MAXPH = 30;
+const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function startGallery() {
+  if (galSub || !can(7)) return; galSub = true;
+  sub(collection(db, 'albumi'), s => { S.albumi = listOf(s); renderAlbumOv(); });
+}
+function renderGallery() {
+  if (S.albumi === null) return;
+  const l = [...S.albumi].sort((a, b) => String(b.datum).localeCompare(String(a.datum)) || (b.created || 0) - (a.created || 0));
+  $('albums').innerHTML = l.length ? `<div class="albums">${l.map(a => { const th = (a.slike || []).slice(0, 4); return `<button class="alb" data-album="${esc(a.id)}"><div class="cov${th.length < 4 ? ' one' : ''}">${(th.length < 4 ? th.slice(0, 1) : th).map(x => `<img src="${esc(x.t)}" alt="" loading="lazy">`).join('')}</div><div class="meta"><b>${esc(a.naziv)}</b><span class="mute">${esc(fmt(a.datum))} · ${esc(t.photos((a.slike || []).length))}</span></div></button>`; }).join('')}</div>` : empty(t.noAlbums);
+}
+const imgCache = new Map();
+async function loadImg(file) { const url = URL.createObjectURL(file); try { const img = new Image(); img.src = url; await img.decode(); return img; } finally { setTimeout(() => URL.revokeObjectURL(url), 2000); } }
+function shrink(img, max, q) { const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); return { url: c.toDataURL('image/jpeg', q), w: c.width, h: c.height }; }
+async function prep(file) {
+  const img = await loadImg(file);
+  let full = shrink(img, 1600, 0.8);
+  for (const [m, q] of [[1600, 0.68], [1280, 0.68], [1024, 0.62], [800, 0.6]]) { if (full.url.length <= 720000) break; full = shrink(img, m, q); }
+  return { full, th: shrink(img, 300, 0.6) };
+}
+function prog(a, b) { const p = $('prog'); if (a == null) { p.classList.remove('on'); return; } p.classList.add('on'); $('progTxt').textContent = t.uploading(a, b); $('progBar').style.width = Math.round(a / b * 100) + '%'; }
+async function uploadPhotos(albumId, files) {
+  const a = (S.albumi || []).find(x => x.id === albumId), room = MAXPH - ((a && a.slike) || []).length;
+  if (files.length > room) toast(t.tooMany(Math.max(room, 0)));
+  files = files.slice(0, Math.max(room, 0)); if (!files.length) return;
+  let i = 0, bad = 0;
+  for (const f of files) {
+    prog(++i, files.length);
+    try {
+      const { full, th } = await prep(f), id = rid();
+      await setDoc(doc(db, 'slike', id), { album: albumId, data: full.url, w: full.w, h: full.h, autor: S.uid, created: Date.now() });
+      await updateDoc(doc(db, 'albumi', albumId), { slike: arrayUnion({ id, t: th.url, w: full.w, h: full.h }) });
+    } catch (err) { bad++; console.error(err); if (/permission|quota|exhausted/.test(err?.code || '')) { fail(err); break; } }
+  }
+  prog(null); toast(bad ? t.photosBad(bad) : t.photosDone);
+}
+let ovAlbum = null;
+function openAlbum(id) { ovAlbum = id; $('albumOv').hidden = false; document.body.style.overflow = 'hidden'; renderAlbumOv(); $('albumOv').scrollTop = 0; }
+function closeAlbum() { ovAlbum = null; $('albumOv').hidden = true; $('albumOv').innerHTML = ''; document.body.style.overflow = ''; }
+function renderAlbumOv() {
+  renderGallery();
+  if (!ovAlbum) return;
+  const a = (S.albumi || []).find(x => x.id === ovAlbum); if (!a) return closeAlbum();
+  const ph = a.slike || [];
+  $('albumOv').innerHTML = `<div class="bar"><button class="x" data-closealbum aria-label="${esc(t.close)}" style="font-size:26px">‹</button><div class="grow"><h2 style="font-size:20px">${esc(a.naziv)}</h2><div class="mute">${esc(fmt(a.datum))} · ${esc(t.photos(ph.length))}</div></div>${can(5) ? `<label class="btn sm filebtn">${esc(t.addPhotos)}<input type="file" accept="image/*" multiple data-addphotos="${esc(a.id)}"></label>` : ''}</div>`
+    + (a.opis ? `<p style="max-width:900px;margin:0 auto 10px;white-space:pre-line">${esc(a.opis)}</p>` : '')
+    + (ph.length ? `<div class="grid">${ph.map((p, i) => `<button data-ph="${i}" aria-label="${i + 1}"><img src="${esc(p.t)}" alt="" loading="lazy"></button>`).join('')}</div>` : empty(t.noPhotos))
+    + (can(5) ? `<div style="max-width:900px;margin:18px auto 0"><button class="btn ghost" data-delalbum="${esc(a.id)}">${esc(t.delAlbum)}</button></div>` : '');
+}
+let vIdx = 0, vArmed = false;
+async function showPhoto(i) {
+  const a = (S.albumi || []).find(x => x.id === ovAlbum); if (!a) return; const ph = a.slike || []; if (!ph.length) { closeViewer(); return; }
+  vIdx = (i + ph.length) % ph.length; const p = ph[vIdx];
+  $('viewer').classList.add('on'); $('vCount').textContent = `${vIdx + 1} / ${ph.length}`; $('vCap').textContent = a.naziv;
+  $('vDel').hidden = !can(5); vArmed = false; $('vDel').textContent = '🗑';
+  $('vImg').src = p.t; $('vDown').href = p.t; $('vDown').setAttribute('download', `DIKA-${vIdx + 1}.jpg`);
+  let full = imgCache.get(p.id);
+  if (!full) { try { const s = await getDoc(doc(db, 'slike', p.id)); full = s.exists() ? s.data().data : null; if (full) imgCache.set(p.id, full); } catch (err) { fail(err); } }
+  if (full && ph[vIdx] && ph[vIdx].id === p.id) { $('vImg').src = full; $('vDown').href = full; }
+}
+function closeViewer() { $('viewer').classList.remove('on'); $('vImg').removeAttribute('src'); }
+$('vClose').onclick = closeViewer;
+$('vPrev').onclick = () => showPhoto(vIdx - 1);
+$('vNext').onclick = () => showPhoto(vIdx + 1);
+$('vDel').onclick = async () => {
+  if (!vArmed) { vArmed = true; $('vDel').textContent = t.sureDel; return; }
+  const a = (S.albumi || []).find(x => x.id === ovAlbum); if (!a) return; const p = (a.slike || [])[vIdx]; if (!p) return;
+  try { await updateDoc(doc(db, 'albumi', a.id), { slike: (a.slike || []).filter(x => x.id !== p.id) }); await deleteDoc(doc(db, 'slike', p.id)); imgCache.delete(p.id); }
+  catch (err) { return fail(err); }
+  const n = (a.slike || []).length - 1; if (n <= 0) closeViewer(); else showPhoto(Math.min(vIdx, n - 1));
+};
+{ let x0 = null; const v = $('viewer');
+  v.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  v.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) showPhoto(vIdx + (dx < 0 ? 1 : -1)); });
+  document.addEventListener('keydown', e => { if (!v.classList.contains('on')) return; if (e.key === 'ArrowRight') showPhoto(vIdx + 1); else if (e.key === 'ArrowLeft') showPhoto(vIdx - 1); else if (e.key === 'Escape') closeViewer(); });
+}
+document.addEventListener('change', async e => {
+  const inp = e.target.closest('[data-addphotos]'); if (!inp) return;
+  const files = [...inp.files]; inp.value = ''; if (files.length) await uploadPhotos(inp.dataset.addphotos, files);
+});
 let memTab = -1;
 function render() {
   if (!S.me) return;
@@ -284,7 +368,7 @@ function render() {
   const unread = news.filter(n => !isRead(n)).length, nb = document.querySelector('nav button[data-v=vise]');
   nb.querySelector('.badge')?.remove(); if (unread) nb.insertAdjacentHTML('beforeend', `<span class="badge">${unread}</span>`);
   const wsU = S.radionice.filter(r => r.datum >= td).sort((a, b) => (a.datum + (a.od || '')).localeCompare(b.datum + (b.od || ''))), wsP = S.radionice.filter(r => r.datum < td).sort((a, b) => b.datum.localeCompare(a.datum));
-  renderStats(td);
+  renderStats(td); renderGallery();
   $('rad').innerHTML = (wsU.length ? `<div class="day">${t.upc}</div>` + wsU.map(wsCard).join('') : empty(t.noWorkshop)) + (wsP.length ? `<div class="day">${t.past}</div>` + wsP.map(wsCard).join('') : '');
   const F = t.f, web = I.web ? (/^https:\/\//.test(I.web) ? I.web : 'https://' + String(I.web).replace(/^http:\/\//, '')) : '';
   $('info').innerHTML = `<dl class="kv"><dt>${F.naziv}</dt><dd>${esc(I.naziv || 'DIKA')}</dd><dt>${F.about}</dt><dd>${esc(I.opis)}</dd><dt>${F.adresa}</dt><dd>${esc(I.adresa)}</dd><dt>${F.telefon}</dt><dd>${esc(I.telefon)}</dd><dt>${F.email}</dt><dd>${esc(I.email)}</dd><dt>${F.web}</dt><dd>${web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(I.web)}</a>` : ''}</dd>${can(3) ? `<dt>${F.clanarina}</dt><dd>${esc(I.clanarina)}</dd>` : ''}</dl>`;
@@ -358,6 +442,7 @@ function openForm(title, fields, values, onSave, extra = '') {
     if (ty === 'area') el = `<textarea name="${n}" ${req}>${esc(v)}</textarea>`;
     else if (ty === 'select' || ty === 'ssel') el = `<select name="${n}">${opts.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(v) === ov ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`;
     else if (ty === 'multi' || ty === 'smulti') return `<label>${lab}</label>` + opts.map(([ov, ol]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" name="${n}" value="${esc(ov)}" ${!Array.isArray(values[n]) || values[n].map(String).includes(ov) ? 'checked' : ''} style="width:22px;min-height:22px">${esc(ol)}</label>`).join('');
+    else if (ty === 'files') el = `<input name="${n}" type="file" accept="image/*" multiple>`;
     else if (ty === 'check') return `<label style="display:flex;gap:10px;align-items:center;font-weight:400;margin-top:14px"><input type="checkbox" name="${n}" style="width:22px;min-height:22px">${esc(lab)}</label>`;
     else el = `<input name="${n}" type="${ty}" value="${esc(v)}" ${req}${ty === 'number' ? ' min="0" step="0.01" inputmode="decimal"' : ''}>`;
     return `<label>${lab}${r ? ' *' : ''}</label>${el}`;
@@ -372,7 +457,7 @@ $('sheet').onclick = e => { if (e.target.id === 'sheet') close(); };
 $('frm').onsubmit = async e => {
   e.preventDefault(); if (!cur) return;
   const fd = new FormData(e.target), o = {};
-  for (const [n, ty] of cur.fields) o[n] = ty === 'check' ? fd.get(n) === 'on' : ty === 'smulti' ? fd.getAll(n).map(String) : ty === 'multi' ? fd.getAll(n).map(Number) : ty === 'select' || ty === 'number' ? Number(fd.get(n)) : String(fd.get(n) || '').trim();
+  for (const [n, ty] of cur.fields) o[n] = ty === 'files' ? fd.getAll(n).filter(f => f && f.size) : ty === 'check' ? fd.get(n) === 'on' : ty === 'smulti' ? fd.getAll(n).map(String) : ty === 'multi' ? fd.getAll(n).map(Number) : ty === 'select' || ty === 'number' ? Number(fd.get(n)) : String(fd.get(n) || '').trim();
   const fn = cur.onSave; close();
   try { await fn(o); toast(t.savedOk); } catch (err) { fail(err); }
 };
@@ -422,6 +507,14 @@ function showWsAtt(id) {
 const accHolders = () => S.clanovi.filter(c => c.racun !== false && c.role >= 1 && c.role <= 7).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
 const parentOpts = () => [['', '—'], ...accHolders().map(c => [c.id, c.ime])];
 const ADD = {
+  album: () => openForm(t.ft.album, [['naziv', 'text', 1], ['datum', 'date', 1], ['opis', 'area'], ['slike', 'files', 0, null, t.f.slike]], {}, async o => {
+    const id = rid(), files = o.slike || [];
+    await setDoc(doc(db, 'albumi', id), { naziv: o.naziv, datum: o.datum, opis: o.opis, slike: [], autor: S.uid, created: Date.now() });
+    if (!S.albumi) S.albumi = [];
+    if (!S.albumi.find(x => x.id === id)) S.albumi.push({ id, naziv: o.naziv, datum: o.datum, opis: o.opis, slike: [] });
+    openAlbum(id);
+    if (files.length) await uploadPhotos(id, files);
+  }),
   poziv: () => openForm(t.inviteTitle, [['ime', 'text', 1], ['sks', 'multi', 1, skOpts(), t.f.sks], ['uloga', 'text'], ['tel', 'tel'], ['role', 'select', 1, roleOptions({ role: 0, id: '' })]], { role: 6, sks: [] }, async o => {
     if (!o.sks.length) o.sks = [0]; o.sk = o.sks[0];
     const code = newCode(), p = { ...o, autor: S.uid, created: serverTimestamp() };
@@ -500,6 +593,17 @@ document.addEventListener('click', async e => {
   const ur = e.target.closest('[data-unread]'); if (ur) return showUnread(ur.dataset.unread);
   const wa = e.target.closest('[data-wsatt]'); if (wa) return showWsAtt(wa.dataset.wsatt);
   if (e.target.id === 'wsSave') { const p = {}; $('wsList').querySelectorAll('input').forEach(i => p[i.value] = i.checked); try { await updateDoc(doc(db, 'radionice', wsCur), { p }); close(); toast(t.savedOk); } catch (err) { fail(err); } return; }
+  const vt = e.target.closest('[data-vtab]'); if (vt) { document.querySelectorAll('[data-vtab]').forEach(b => b.classList.toggle('on', b === vt)); $('vNews').hidden = vt.dataset.vtab !== 'news'; $('vGal').hidden = vt.dataset.vtab !== 'gal'; if (vt.dataset.vtab === 'gal') { startGallery(); renderGallery(); } return; }
+  const al = e.target.closest('[data-album]'); if (al) return openAlbum(al.dataset.album);
+  if (e.target.closest('[data-closealbum]')) return closeAlbum();
+  const ph = e.target.closest('[data-ph]'); if (ph) return showPhoto(+ph.dataset.ph);
+  const da = e.target.closest('[data-delalbum]');
+  if (da) {
+    if (!da.dataset.armed) { da.dataset.armed = '1'; da.textContent = t.sureDel; return; }
+    const a = (S.albumi || []).find(x => x.id === da.dataset.delalbum); if (!a) return;
+    try { for (const p of a.slike || []) await deleteDoc(doc(db, 'slike', p.id)); await deleteDoc(doc(db, 'albumi', a.id)); closeAlbum(); toast(t.savedOk); } catch (err) { fail(err); }
+    return;
+  }
   const pt = e.target.closest('[data-prtab]'); if (pt) { document.querySelectorAll('[data-prtab]').forEach(b => b.classList.toggle('on', b === pt)); $('prProbe').hidden = pt.dataset.prtab !== 'probe'; $('prRad').hidden = pt.dataset.prtab !== 'rad'; return; }
   const im = e.target.closest('[data-invmsg]'); if (im) { const p = S.pozivnice.find(x => x.id === im.dataset.invmsg); if (p) showInvite(p); return; }
   if (e.target.id === 'invCopy') { const ta = $('invTxt'); try { await navigator.clipboard.writeText(ta.value); toast(t.copiedMsg); } catch (x) { ta.select(); toast(t.selectMsg); } return; }
