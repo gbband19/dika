@@ -154,6 +154,7 @@ function startData() {
 
 /* ---------- Prikaz ---------- */
 function staticText() {
+  if (typeof renderInstall === 'function' && !$('instBar').hidden) renderInstall();
   document.documentElement.lang = L;
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = t[e.dataset.t]);
   document.querySelectorAll('[data-tf]').forEach(e => e.textContent = t.f[e.dataset.tf]);
@@ -633,6 +634,42 @@ $('feeList').onchange = async e => {
   try { await setDoc(doc(db, 'clanarine', y + '_' + id), { god: y, clan: id, vidi: [id, ...((S.clanovi.find(c => c.id === id) || {}).roditelji || [])], placeno: cb.checked, iznos: Number(S.info.clanarina) || 0, datum: today(), autor: S.uid }); }
   catch (err) { cb.checked = !cb.checked; fail(err); }
 };
+
+/* ---------- Instalacija aplikacije (gumb + QR kod) ---------- */
+let deferredInstall = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /android/i.test(navigator.userAgent);
+const instDismissed = () => { try { return +localStorage.getItem('dika-inst-x') > Date.now(); } catch (e) { return false; } };
+function showInstall(mode) { if (isStandalone() || instDismissed()) return; $('instBar').dataset.mode = mode; $('instBar').hidden = false; renderInstall(); }
+function renderInstall() {
+  const m = $('instBar').dataset.mode;
+  $('instTxt').textContent = m === 'prompt' ? t.instTxt : m === 'ios' ? t.instIos : t.instAndroid;
+  $('instBtn').hidden = m !== 'prompt'; $('instBtn').textContent = t.instBtn;
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; showInstall('prompt'); });
+window.addEventListener('appinstalled', () => { $('instBar').hidden = true; deferredInstall = null; toast(t.instDone); });
+setTimeout(() => { if (!deferredInstall && !isStandalone()) { if (isIOS) showInstall('ios'); else if (isAndroid) showInstall('android'); } }, 4000);
+$('instBtn').onclick = async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  try { const r = await deferredInstall.userChoice; if (r.outcome === 'accepted') $('instBar').hidden = true; } catch (e) {}
+  deferredInstall = null;
+};
+$('instX').onclick = () => { $('instBar').hidden = true; try { localStorage.setItem('dika-inst-x', String(Date.now() + 7 * 864e5)); } catch (e) {} };
+const INST_URL = location.origin + location.pathname.replace(/index\.html$/, '');
+$('appUrl').textContent = INST_URL;
+$('copyUrl').onclick = async () => { try { await navigator.clipboard.writeText(INST_URL); toast(t.copiedMsg); } catch (e) { toast(INST_URL); } };
+function drawQR() {
+  if (typeof qrcode !== 'function') return;
+  const q = qrcode(0, 'M'); q.addData(INST_URL); q.make();
+  const n = q.getModuleCount(), m = 4, px = 10, c = document.createElement('canvas');
+  c.width = c.height = (n + m * 2) * px;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#111';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect((k + m) * px, (r + m) * px, px, px);
+  $('qrBox').innerHTML = ''; $('qrBox').appendChild(c); $('qrDown').href = c.toDataURL('image/png');
+}
+{ const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; sc.onload = drawQR; document.head.appendChild(sc); }
 
 /* ---------- Početak ---------- */
 $('codeForm').onsubmit = async e => {

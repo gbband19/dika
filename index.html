@@ -167,6 +167,20 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
   <rect width="400" height="16" fill="url(#ps)"/>
 </svg>
 
+<!-- Traka za instalaciju aplikacije -->
+<style>
+.instbar{max-width:620px;margin:10px auto 0;padding:0 16px}
+.instbar .in2{display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--on);border-radius:14px;padding:10px 10px 10px 12px}
+.instbar .ic{flex:none;width:40px;height:40px;border-radius:10px;background:#fff center/80% no-repeat url(icon-192.png)}
+.instbar p{margin:0;font-size:14px;line-height:1.3;flex:1}
+.instbar .btn{background:#d8172b;color:#fff;flex:none}
+.instbar .x{color:inherit;opacity:.7}
+.qrcard{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.qrbox{flex:none;width:150px;height:150px;background:#fff;border-radius:10px;display:grid;place-items:center;padding:6px}
+.qrbox canvas{width:100%;height:100%;image-rendering:pixelated}
+.qrcard .txt{flex:1;min-width:200px}
+</style>
+<div class="instbar" id="instBar" hidden><div class="in2"><span class="ic" aria-hidden="true"></span><p id="instTxt"></p><button class="btn sm" id="instBtn"></button><button class="x" id="instX" aria-label="Zatvori">×</button></div></div>
 <main class="wrap">
   <!-- PRISTUPNICA -->
   <section id="s-auth" hidden>
@@ -266,6 +280,8 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
       <div id="news"></div>
       <div class="sec"><h2 data-t="about"></h2><button class="btn sm ghost" id="editInfo" data-need="4" data-t="edit"></button></div>
       <div class="card" id="info"></div>
+      <div class="sec"><h2 data-t="instTitle"></h2></div>
+      <div class="card qrcard"><div class="qrbox" id="qrBox"></div><div class="txt"><p data-t="instQrTxt" style="margin-top:0"></p><div class="mute" id="appUrl" style="overflow-wrap:anywhere"></div><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px"><button class="btn sm" id="copyUrl" data-t="copyLink"></button><a class="btn sm ghost" id="qrDown" download="DIKA-QR.png" data-t="qrDownload" style="display:inline-flex;align-items:center;text-decoration:none"></a></div></div></div>
       </div>
       <div id="vGal" hidden>
         <div class="sec"><h2 data-t="gallery"></h2><button class="btn sm" data-add="album" data-need="5" data-t="addAlbum"></button></div>
