@@ -129,9 +129,29 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
 #splash .sbar{width:min(70vw,300px);height:10px;border-radius:99px;background:light-dark(#eee,#2a2a2a);overflow:hidden}
 #splash .sbar i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#d8172b 0 10px,#fff 10px 20px);border-radius:99px;transition:width .2s}
 #splash .spct{font:800 28px/1 Lexend,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:light-dark(#111,#f2f2f2)}
+#splash .sbar,#splash .spct{transition:opacity .35s,transform .35s}
+#splash.ready .sbar,#splash.ready .spct{opacity:0;transform:translateY(10px)}
+#splash .slogo{border:0;padding:0;cursor:default;-webkit-tap-highlight-color:transparent;position:relative}
+#splash.ready .slogo{cursor:pointer;animation:sPulse 1.6s ease-in-out infinite}
+@keyframes sPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+#splash .stap{position:absolute;left:0;right:0;bottom:max(14vh,90px);text-align:center;font:700 17px/1.2 Lexend,system-ui,sans-serif;color:light-dark(#111,#f2f2f2);opacity:0;transition:opacity .5s .2s;pointer-events:none}
+#splash.ready .stap{opacity:.75;animation:sBlink 1.6s ease-in-out infinite .5s}
+@keyframes sBlink{0%,100%{opacity:.75}50%{opacity:.35}}
+#splash.burst{background:transparent;transition:background .6s .25s}
+#splash.burst .slogo{visibility:hidden;animation:none}
+#splash.burst .stap,#splash.burst .sbar,#splash.burst .spct{opacity:0;animation:none;transition:none}
+#splash .slogo:focus{outline:none}
+.shard{position:fixed;z-index:51;pointer-events:none;background-image:url(logo.png);background-repeat:no-repeat;will-change:transform,opacity;transition:transform .9s cubic-bezier(.2,.7,.3,1),opacity .9s ease-in}
+:root[data-theme=dark] .shard{filter:invert(1)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .shard{filter:invert(1)}}
+.shard.chk{background:#d8172b;background-image:none;filter:none!important;border-radius:2px}
+.shard.chk.w{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
+#splashBg{position:fixed;inset:0;z-index:49;background:light-dark(#fff,#111);transition:opacity .6s .3s;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.shard{transition-duration:.01s}#splash.ready .slogo,#splash.ready .stap{animation:none}}
 </style>
 <div id="splash" role="progressbar" aria-label="DIKA" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-  <div class="slogo"></div>
+  <button type="button" class="slogo" id="sLogo" aria-label="DIKA" tabindex="-1"></button>
+  <div class="stap" id="sTap"></div>
   <div class="sbar"><i id="sBar"></i></div>
   <div class="spct" id="sPct">0 %</div>
 </div>
@@ -145,8 +165,49 @@ nav button{position:relative}.badge{position:absolute;top:6px;left:calc(50% + 6p
     if (cur < cap) cur = Math.min(cap, cur + Math.max(0.4, (cap - cur) * (done ? 0.35 : 0.08)));
     else if (!done && cur < 95) cur += 0.05;           // polagano dalje dok se čeka
     draw();
-    if (done && cur >= 100) { clearInterval(timer); setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 450); }, 250); }
+    if (done && cur >= 100) { clearInterval(timer); setTimeout(ready, 250); }
   }, 30);
+  // Na 100 %: logo čeka dodir, zatim se rasprsne u komadiće (i crveno-bijele kockice) i otvori se početna stranica
+  var lang = (function () { try { return localStorage.getItem('dika-lang'); } catch (e) { return null; } })() || (navigator.language || 'hr').slice(0, 2);
+  var TAP = { hr: 'Dodirni logo za ulaz', de: 'Tippe auf das Logo', en: 'Tap the logo to enter' };
+  var logo = document.getElementById('sLogo'), burstDone = false;
+  function ready() {
+    document.getElementById('sTap').textContent = TAP[lang] || TAP.hr;
+    el.classList.add('ready'); el.setAttribute('aria-valuenow', 100);
+    logo.tabIndex = 0; logo.setAttribute('aria-label', TAP[lang] || TAP.hr); try { logo.focus({ preventScroll: true }); } catch (e) {}
+    logo.addEventListener('click', burst);
+  }
+  function burst() {
+    if (burstDone) return; burstDone = true;
+    var r = logo.getBoundingClientRect(), N = 7, w = r.width / N, h = r.height / N, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var bg = document.createElement('div'); bg.id = 'splashBg'; document.body.appendChild(bg);
+    var parts = [], i, j, d;
+    for (i = 0; i < N; i++) for (j = 0; j < N; j++) {
+      d = document.createElement('div'); d.className = 'shard';
+      d.style.cssText = 'left:' + (r.left + j * w) + 'px;top:' + (r.top + i * h) + 'px;width:' + (w + .5) + 'px;height:' + (h + .5) + 'px;background-size:' + r.width + 'px ' + r.height + 'px;background-position:' + (-j * w) + 'px ' + (-i * h) + 'px';
+      parts.push([d, r.left + j * w + w / 2, r.top + i * h + h / 2]);
+    }
+    for (i = 0; i < 28; i++) {
+      d = document.createElement('div'); d.className = 'shard chk' + (i % 2 ? ' w' : '');
+      var sz = 8 + Math.random() * 14;
+      d.style.cssText = 'left:' + (cx - sz / 2) + 'px;top:' + (cy - sz / 2) + 'px;width:' + sz + 'px;height:' + sz + 'px;transform:scale(.2)';
+      parts.push([d, cx + (Math.random() - .5) * 40, cy + (Math.random() - .5) * 40]);
+    }
+    parts.forEach(function (p) { document.body.appendChild(p[0]); });
+    el.classList.add('burst');
+    bg.offsetWidth;
+    requestAnimationFrame(function () {
+      bg.style.opacity = '0';
+      var far = Math.max(innerWidth, innerHeight) * .75;
+      parts.forEach(function (p) {
+        var dx = p[1] - cx, dy = p[2] - cy, len = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx) + (Math.random() - .5) * .6;
+        var dist = far * (.45 + Math.random() * .7) * (.6 + len / (r.width || 1));
+        p[0].style.transform = 'translate(' + Math.cos(a) * dist + 'px,' + (Math.sin(a) * dist + 120) + 'px) rotate(' + ((Math.random() - .5) * 720) + 'deg) scale(' + (.3 + Math.random() * .6) + ')';
+        p[0].style.opacity = '0';
+      });
+    });
+    setTimeout(function () { parts.forEach(function (p) { p[0].remove(); }); bg.remove(); el.remove(); }, 1100);
+  }
   window.__splash = function (v) { if (v > goal) goal = v; };
   window.__splashDone = function () { done = true; };
   setTimeout(function () { done = true; }, 20000);       // sigurnosno: nikad ne ostaje zauvijek
