@@ -55,7 +55,9 @@ const fail = e => { console.error(e); toast(errText(e)); };
 const S = { uid: null, me: null, info: {}, obavijesti: [], nastupi: [], probe: [], clanovi: [], dolasci: {}, clanarine: [], pozivnice: [], radionice: [], potvrde: {}, djeca: [], _fa: [], _fb: [], albumi: null };
 let meUnsub = null, dataUnsubs = [];
 // Administrator = vlasnik aplikacije (samo jedna osoba); ima sve ovlasti bez obzira na razinu u KUD-u
-const lvl = () => owner ? 1 : (S.me?.role ?? 0);
+// 8 = voditelj/ica – ista prava kao tajnica (razina 4)
+const effLvl = r => r === 8 ? 4 : r;
+const lvl = () => owner ? 1 : effLvl(S.me?.role ?? 0);
 const can = n => lvl() >= 1 && lvl() <= n;
 
 function screen(name) {
@@ -180,7 +182,7 @@ const delBtn = (k, need) => can(need) ? `<button class="x" data-del="${k}" aria-
 const dateBox = s => { const d = parse(s); return `<div class="date"><b>${d.getDate()}</b><span>${t.mj[d.getMonth()]}</span></div>`; };
 const chips = a => (Array.isArray(a) ? a : []).map(i => `<span class="chip">${esc(skN(i))}</span>`).join('');
 const gigCard = g => `<div class="card row">${dateBox(g.datum)}<div class="grow"><b>${esc(g.naziv)}</b><div class="mute">${esc(g.vrijeme)}${g.mjesto ? ' · ' + esc(g.mjesto) : ''}</div>${g.opis ? `<div style="font-size:15px;margin-top:4px">${esc(g.opis)}</div>` : ''}<div>${chips(g.sk)}</div></div>${delBtn('nastupi:' + g.id, 5)}</div>`;
-const readers = () => S.clanovi.filter(c => c.role >= 1 && c.role <= 7 && c.racun !== false);
+const readers = () => S.clanovi.filter(c => (c.role >= 1 && c.role <= 8) && c.racun !== false);
 const isRead = n => !!(n.procitali && n.procitali[S.uid]);
 const newsCard = n => {
   const mine = isRead(n);
@@ -190,22 +192,22 @@ const newsCard = n => {
 };
 const wsCard = r => {
   const p = r.p || {}, sk = Array.isArray(r.sk) && r.sk.length ? r.sk : null;
-  const exp = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || memberSks(c).some(x => sk.includes(x)))).length, came = Object.values(p).filter(Boolean).length;
+  const exp = S.clanovi.filter(c => (c.role >= 1 && c.role <= 6 || c.role === 8) && (!sk || memberSks(c).some(x => sk.includes(x)))).length, came = Object.values(p).filter(Boolean).length;
   return `<div class="card row" style="align-items:flex-start">${dateBox(r.datum)}<div class="grow"><b>${esc(r.naziv)}</b><div class="mute">${esc(r.od || '')}${r.do ? '–' + esc(r.do) : ''}${r.mjesto ? ' · ' + esc(r.mjesto) : ''}</div>${r.voditelj ? `<div class="mute">${esc(t.f.voditelj)}: ${esc(r.voditelj)}</div>` : ''}${r.opis ? `<div style="font-size:15px;margin-top:4px;white-space:pre-line">${esc(r.opis)}</div>` : ''}<div>${chips(r.sk)}</div>${can(5) ? `<button class="btn sm ghost" style="margin-top:8px" data-wsatt="${esc(r.id)}">${esc(t.attShort)}${Object.keys(p).length ? ` · ${came}/${exp}` : ''}</button>` : ''}</div>${delBtn('radionice:' + r.id, 5)}</div>`;
 };
-const active = c => c.role >= 1 && c.role <= 6;
+const active = c => (c.role >= 1 && c.role <= 6 || c.role === 8);
 /* ---------- Probe: sljedeći datum, potvrde dolaska, kašnjenje ---------- */
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const dayIdx = ds => (parse(ds).getDay() + 6) % 7;
 function nextDate(dan) { const d = new Date(); for (let i = 0; i < 7; i++) { if ((d.getDay() + 6) % 7 === +dan) return ymd(d); d.setDate(d.getDate() + 1); } return ymd(d); }
 const shortDay = ds => { const d = parse(ds), w = t.days[dayIdx(ds)].slice(0, 3); return L === 'en' ? `${w} ${t.mj[d.getMonth()]} ${d.getDate()}` : `${w} ${d.getDate()}. ${d.getMonth() + 1}.`; };
-const skMembers = sk => S.clanovi.filter(c => hasSk(c, sk) && c.role >= 1 && c.role <= 6);
+const skMembers = sk => S.clanovi.filter(c => hasSk(c, sk) && (c.role >= 1 && c.role <= 6 || c.role === 8));
 const odg = (pid, ds) => (S.potvrde[pid + '_' + ds] || {}).odgovori || {};
 // tko se broji za probu: članovi te sekcije + svi ostali koji su se javili
 const canAnswer = c => c.racun !== false || (Array.isArray(c.roditelji) && c.roditelji.length);
-const potPeople = (x, o) => S.clanovi.filter(c => canAnswer(c) && c.role >= 1 && c.role <= 6 && (hasSk(c, x.sk) || o[c.id]));
+const potPeople = (x, o) => S.clanovi.filter(c => canAnswer(c) && (c.role >= 1 && c.role <= 6 || c.role === 8) && (hasSk(c, x.sk) || o[c.id]));
 // moja djeca (članovi bez računa povezani s mojim računom)
-const myKids = () => S.djeca.filter(k => k.role >= 1 && k.role <= 6);
+const myKids = () => S.djeca.filter(k => (k.role >= 1 && k.role <= 6 || k.role === 8));
 function potRows(x, nd, o, me) {
   const btns = (who, v) => `<div class="potbtns"><button class="${v === 'da' ? 'on yes' : ''}" data-pot="${esc(x.id)}|${nd}|da|${esc(who)}">✓ ${esc(t.coming)}</button><button class="${v === 'ne' ? 'on no' : ''}" data-pot="${esc(x.id)}|${nd}|ne|${esc(who)}">✗ ${esc(t.notComing)}</button></div>`;
   const kids = myKids().filter(k => hasSk(k, x.sk));
@@ -386,11 +388,11 @@ function renderMembers() {
   const l = S.clanovi.filter(c => c.role >= 1 && (memTab < 0 || hasSk(c, memTab)) && String(c.ime).toLowerCase().includes(q))
     .sort((a, b) => (a.role === 7) - (b.role === 7) || String(a.ime).localeCompare(String(b.ime), 'hr'));
   $('members').innerHTML = l.map(c => {
-    const p = c.role <= 6 ? attPct(c.id) : null, edit = can(4) && (!isAdm(c) || owner);
+    const p = c.role !== 7 ? attPct(c.id) : null, edit = can(4) && (!isAdm(c) || owner);
     const lc = can(5) ? lateCount(c.id) : 0, contact = can(5) ? [c.tel, c.email, lc ? t.lateCount(lc) : ''].filter(Boolean).map(esc).join(' · ') : '';
     const par = (c.roditelji || []).map(id => S.clanovi.find(x => x.id === id)?.ime).filter(Boolean), kids = S.clanovi.filter(k => (k.roditelji || []).includes(c.id)).map(k => k.ime);
     const famLine = par.length ? `${t.parent}: ${par.join(', ')}` : kids.length ? `${t.family}: ${kids.join(', ')}` : '';
-    return `<div class="card row${edit ? ' clickable' : ''}"${edit ? ` data-edit="${esc(c.id)}"` : ''} style="${c.role === 7 ? 'opacity:.6' : ''}"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b>${isAdm(c) ? `<span class="role" style="background:var(--ink);color:var(--on)">${esc(t.roleAdmin)}</span>` : ''}${c.role <= 5 || c.role === 7 ? `<span class="role">${esc(t.roles[c.role])}</span>` : ''}<div class="mute">${esc(skNames(c))}${c.uloga ? ' · ' + esc(c.uloga) : ''}${c.racun === false ? ' · ' + t.noAccount : ''}</div>${contact ? `<div class="mute">${contact}</div>` : ''}${famLine ? `<div class="mute">${esc(famLine)}</div>` : ''}${p !== null ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>${p !== null ? `<span class="pct">${p} %</span>` : ''}</div>`;
+    return `<div class="card row${edit ? ' clickable' : ''}"${edit ? ` data-edit="${esc(c.id)}"` : ''} style="${c.role === 7 ? 'opacity:.6' : ''}"><div class="av">${esc(initials(c.ime))}</div><div class="grow"><b>${esc(c.ime)}</b>${isAdm(c) ? `<span class="role" style="background:var(--ink);color:var(--on)">${esc(t.roleAdmin)}</span>` : ''}${c.role <= 5 || c.role >= 7 ? `<span class="role">${esc(t.roles[c.role])}</span>` : ''}<div class="mute">${esc(skNames(c))}${c.uloga ? ' · ' + esc(c.uloga) : ''}${c.racun === false ? ' · ' + t.noAccount : ''}</div>${contact ? `<div class="mute">${contact}</div>` : ''}${famLine ? `<div class="mute">${esc(famLine)}</div>` : ''}${p !== null ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>${p !== null ? `<span class="pct">${p} %</span>` : ''}</div>`;
   }).join('') || empty(t.noMem);
 }
 function renderAtt() {
@@ -428,8 +430,8 @@ function roleOptions(target) {
   const tr = target.role, me = lvl();
   if (isAdm(target) && !owner) return [];
   if (target.id === S.uid && me !== 1) return [];
-  if (me === 1) return sel([1, 2, 3, 4, 5, 6, 7].map(r => [r, t.roles[r]]));
-  if (me === 2 && tr !== 1) return sel([2, 3, 4, 5, 6, 7].map(r => [r, t.roles[r]]));
+  if (me === 1) return sel([1, 2, 3, 4, 8, 5, 6, 7].map(r => [r, t.roles[r]]));
+  if (me === 2 && tr !== 1) return sel([2, 3, 4, 8, 5, 6, 7].map(r => [r, t.roles[r]]));
   if ((me === 3 || me === 4) && [0, 6, 7].includes(tr)) return sel([6, 7].map(r => [r, t.roles[r]]));
   return [];
 }
@@ -502,10 +504,10 @@ let wsCur = null;
 function showWsAtt(id) {
   const r = S.radionice.find(x => x.id === id); if (!r) return; wsCur = id;
   const sk = Array.isArray(r.sk) && r.sk.length ? r.sk : null, p = r.p || {};
-  const l = S.clanovi.filter(c => c.role >= 1 && c.role <= 6 && (!sk || memberSks(c).some(x => sk.includes(x)))).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+  const l = S.clanovi.filter(c => (c.role >= 1 && c.role <= 6 || c.role === 8) && (!sk || memberSks(c).some(x => sk.includes(x)))).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
   sheet(t.attWs, `<p class="mute" style="margin-top:4px">${esc(r.naziv)} · ${esc(fmt(r.datum))}</p><div class="att" id="wsList">` + (l.map(c => `<label><input type="checkbox" value="${esc(c.id)}" ${p[c.id] ? 'checked' : ''}><span class="grow">${esc(c.ime)}</span><span class="mute">${esc(skNames(c))}</span></label>`).join('') || empty(t.noMem)) + `</div><button type="button" class="btn" id="wsSave" style="width:100%;margin-top:12px">${esc(t.attSave)}</button>`);
 }
-const accHolders = () => S.clanovi.filter(c => c.racun !== false && c.role >= 1 && c.role <= 7).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
+const accHolders = () => S.clanovi.filter(c => c.racun !== false && (c.role >= 1 && c.role <= 8)).sort((a, b) => String(a.ime).localeCompare(String(b.ime), 'hr'));
 const parentOpts = () => [['', '—'], ...accHolders().map(c => [c.id, c.ime])];
 const ADD = {
   album: () => openForm(t.ft.album, [['naziv', 'text', 1], ['datum', 'date', 1], ['opis', 'area'], ['slike', 'files', 0, null, t.f.slike]], {}, async o => {
